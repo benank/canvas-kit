@@ -14,6 +14,7 @@ import { BUILD } from "build-stamp";
 import { CanvasLike, CanvasNodeLike, CanvasViewLike, INK_MARK, isInkNode } from "./canvas";
 import { InputTestModal } from "./diagnostics";
 import { CanvasIntegration } from "./integration";
+import { bindPicking } from "./picking";
 import { isIPad } from "./platform";
 import { watchForNewBuild } from "./updater";
 import { clampZoom } from "./zoom";
@@ -945,6 +946,7 @@ class CanvasToolbar {
 	private overlay: ToolOverlay | null = null;
 	private buttons = new Map<ToolId, HTMLElement>();
 	private keyHandler: ((e: KeyboardEvent) => void) | null = null;
+	private pickingUnbind: () => void;
 	private selectionObserver: MutationObserver | null = null;
 	private contextmenuHandler: ((e: MouseEvent) => void) | null = null;
 
@@ -954,6 +956,7 @@ class CanvasToolbar {
 		this.textSize = plugin.settings.textSize;
 
 		this.observeNodes();
+		this.pickingUnbind = bindPicking(view.canvas!, { renameOnTap: this.canDraw });
 		// Right-clicking while editing text should finish editing. Obsidian/Advanced
 		// Canvas swallows `contextmenu` on the textarea itself, so commit from a
 		// document-level capture listener whenever a text editor is active.
@@ -2905,6 +2908,7 @@ class CanvasToolbar {
 		if (this.keyHandler) {
 			this.view.containerEl.removeEventListener("keydown", this.keyHandler, true);
 		}
+		this.pickingUnbind();
 		this.selectionObserver?.disconnect();
 		this.selectionObserver = null;
 		if (this.contextmenuHandler) {

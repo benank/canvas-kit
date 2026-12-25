@@ -68,3 +68,12 @@ test("pencil outlines are as wide as recorded", () => {
 	const span = Math.max(...ys) - Math.min(...ys);
 	assert.ok(Math.abs(span - 100) < 12, `span ${span}`);
 });
+
+test("reloading reuses unchanged strokes and never shares a duplicate", () => {
+	const a = ink.makeStroke("pen", null, 60, wave), b = ink.makeStroke("pen", "#112233", 60, wave);
+	const next = ink.parseDrawing(ink.serializeDrawing({ view, strokes: [a, a, b] }), [a]).strokes;
+	assert.equal(next[0], a);
+	assert.notEqual(next[1], a);
+	assert.deepEqual(next[1], a);
+	assert.equal(next.length, 3);
+});

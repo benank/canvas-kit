@@ -1486,3 +1486,78 @@ body .canvas-node.canvas-pencil-highlight-ink,
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-s);
 }
+
+/* ---- drawings: one vector layer per frame ----
+   The node has no card look and lets everything through; picking.ts selects it
+   by the ink itself. Only a selected drawing takes input, over its inked area. */
+
+.canvas-node.ck-drawing,
+.canvas-node.ck-drawing .canvas-node-content-blocker {
+	pointer-events: none;
+}
+
+body .canvas-node.ck-drawing .canvas-node-container {
+	border: none;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+	contain: layout style;
+	overflow: visible;
+	pointer-events: none;
+	cursor: inherit;
+}
+
+body .canvas-node.ck-drawing .canvas-node-content {
+	padding: 0;
+	background: none;
+	color: var(--text-normal);
+	overflow: visible;
+}
+
+.ck-ink-svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+
+.ck-cropped .ck-ink-svg {
+	overflow: hidden;
+}
+
+/* Stroke colours and widths are attributes, which any CSS rule here would beat. */
+.ck-line {
+	fill: none;
+}
+
+.ck-ink-under {
+	stroke-opacity: 0.4;
+}
+
+/* A colour picked from Obsidian's own menu recolours the whole drawing. */
+.canvas-node.ck-drawing.is-themed .ck-line {
+	stroke: var(--canvas-color);
+}
+
+.canvas-node.ck-drawing.is-themed .ck-fill {
+	fill: var(--canvas-color);
+}
+
+.ck-hidden {
+	visibility: hidden;
+}
+
+.ck-ink-bounds {
+	fill: none;
+	stroke: none;
+	pointer-events: none;
+}
+
+.canvas-node.ck-drawing:is(.is-selected, .is-focused) .ck-ink-bounds {
+	fill: transparent;
+	stroke: var(--color-accent);
+	stroke-width: 2px;
+	vector-effect: non-scaling-stroke;
+	pointer-events: all;
+	cursor: grab;
+}

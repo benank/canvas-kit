@@ -101,13 +101,16 @@ function parseStroke(attrs: string): Stroke | null {
 	return stroke;
 }
 
-export function parseDrawing(text: string): Drawing | null {
+/** `previous` strokes that appear unchanged are reused, so undo only redraws what differs. */
+export function parseDrawing(text: string, previous: Stroke[] = []): Drawing | null {
 	if (!text.startsWith(DRAWING_PREFIX)) return null;
 	const box = text.match(/viewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)"/);
 	if (!box) return null;
+	const known = new Map(previous.map((s) => [strokeToXml(s), s]));
 	const strokes: Stroke[] = [];
 	for (const m of text.matchAll(/<path ([^>]*)\/>/g)) {
-		const s = parseStroke(m[1]);
+		const s = known.get(m[0]) ?? parseStroke(m[1]);
+		known.delete(m[0]); // a repeated stroke still needs its own object
 		if (s) strokes.push(s);
 	}
 	return { view: { x: +box[1], y: +box[2], width: +box[3], height: +box[4] }, strokes };
