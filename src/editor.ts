@@ -3,7 +3,7 @@ import { BarHost, BUTTONS, CanvasBar, swatches, ToolId } from "./bar";
 import { CanvasLike, CanvasViewLike } from "./canvas";
 import { frameData, FrameNode, isGroup } from "./drawing";
 import { RATIOS, ratioValue } from "./frames";
-import { stepHistory } from "./history";
+import { canStep, stepHistory } from "./history";
 import { importImages } from "./images";
 import { InputController, InputHost, Tool } from "./input";
 import { LiveLayer } from "./live";
@@ -124,12 +124,26 @@ export class Editor implements ToolContext, InputHost, BarHost {
 		this.bar.closeOptions();
 	}
 
+	get canUndo() {
+		return canStep(this.canvas).undo;
+	}
+
+	get canRedo() {
+		return canStep(this.canvas).redo;
+	}
+
+	historyChanged() {
+		this.bar.update();
+	}
+
 	undo() {
+		this.leaveEditor(); // what's being typed is a step as well
 		this.lasso.clear();
 		stepHistory(this.canvas, "undo");
 	}
 
 	redo() {
+		this.leaveEditor();
 		this.lasso.clear();
 		stepHistory(this.canvas, "redo");
 	}

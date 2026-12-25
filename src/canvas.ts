@@ -134,6 +134,8 @@ export interface CanvasLike {
 	importData?: (data: CanvasData, replace?: boolean) => Set<CanvasNodeLike> | undefined;
 	history?: { data: unknown[]; current: number };
 	pushHistory?: (data: unknown) => void;
+	/** Runs after every change to the history. */
+	updateHistoryUI?: () => void;
 	getIntersectingNodes?: (bbox: BBox) => CanvasNodeLike[];
 	getContainingNodes?: (bbox: BBox) => CanvasNodeLike[];
 }

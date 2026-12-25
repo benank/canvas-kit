@@ -1,6 +1,6 @@
 import { EditorView, ViewUpdate } from "@codemirror/view";
 import { App, MarkdownView, Notice } from "obsidian";
-import { Bar, BarHost, ButtonDef, BUTTONS, swatches, ToolId } from "../bar";
+import { Bar, BarHost, ButtonDef, BUTTONS, HISTORY, swatches, ToolId } from "../bar";
 import { menuButton } from "../editor";
 import { Tool } from "../input";
 import { LiveLayer } from "../live";
@@ -24,6 +24,7 @@ export interface NotePageHost {
 
 const NOTE_BUTTONS: ButtonDef[] = [
 	...BUTTONS.filter((b) => ["lasso", "pen", "pencil", "highlighter", "eraser"].includes(b.id)),
+	...HISTORY,
 	{ id: "done", icon: "lucide-check", label: "Done", key: "Escape", split: true },
 ];
 
@@ -97,7 +98,10 @@ export class NotePage implements NoteInputHost, BarHost {
 			this.leaveInk();
 			if (file?.extension === "md") {
 				this.ink = this.host.store.use(file);
-				this.stopInk = this.ink.onChange(() => this.layout());
+				this.stopInk = this.ink.onChange(() => {
+					this.layout();
+					this.drawing?.bar.update();
+				});
 			}
 		}
 		if (!this.ink) return;
@@ -296,6 +300,14 @@ export class NotePage implements NoteInputHost, BarHost {
 
 	scroller() {
 		return this.text!.scroller;
+	}
+
+	get canUndo() {
+		return !!this.ink?.canUndo;
+	}
+
+	get canRedo() {
+		return !!this.ink?.canRedo;
 	}
 
 	undo() {

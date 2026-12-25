@@ -22,6 +22,7 @@ The bar sits at the bottom of the canvas. Tap a tool to pick it and see its opti
 | **Text** | `T` | Tap and type. Resize the text to scale it. |
 | **Image** | `I` | From Photos, Files or your vault. It goes into the selected frame. |
 | **Card or note** | `C` | An Obsidian card, or a note from your vault. |
+| **Undo, Redo** | | Dimmed when there's nothing to undo or redo. |
 
 Hold the Pencil still at the end of a stroke to straighten it into a line, rectangle, triangle or ellipse.
 
@@ -43,7 +44,7 @@ Canvas normally stops zooming in at 2×. This raises the limit to 32×, and ink 
 
 ## Ink on notes
 
-On iPad, tap the pen button at the top of a note to draw on it, and **Done** (or the same button) to stop. It works while editing and in Reading view. The bar has the lasso, pen, pencil, highlighter and eraser.
+On iPad, tap the pen button at the top of a note to draw on it, and **Done** (or the same button) to stop. It works while editing and in Reading view. The bar has the lasso, pen, pencil, highlighter, eraser, undo and redo.
 
 Ink holds on to what it's about, and moves along when you edit the note, turn the iPad or open the note on a phone:
 

@@ -75,6 +75,14 @@ export class NoteInk {
 		this.tell();
 	}
 
+	get canUndo() {
+		return this.past.length > 0;
+	}
+
+	get canRedo() {
+		return this.future.length > 0;
+	}
+
 	undo(): boolean {
 		return this.step(this.past, this.future);
 	}
@@ -148,14 +156,16 @@ export class NoteInk {
 			await vault.create(path, data);
 			return this.synced(data, marks);
 		}
+		let merged = false;
 		const data = await vault.process(file, (there) => {
 			if (there && !there.startsWith(NOTE_INK_PREFIX)) throw new Error(`${path} isn't an ink file`);
 			// Another device may have drawn on this note since we last read it.
-			if (there !== this.inFile) this.takeIn(there);
+			if (there !== this.inFile) merged = this.takeIn(there);
 			marks = this.marks;
 			return serializeMarks(marks, this.text);
 		});
 		this.synced(data, marks);
+		if (merged) this.tell();
 		if (!this.marks.length) {
 			await vault.delete(file);
 			this.synced("", []);

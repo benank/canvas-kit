@@ -12,6 +12,12 @@ export function commitChange(canvas: CanvasLike) {
 	canvas.requestPushHistory?.run?.();
 }
 
+/** Obsidian keeps no steps for a canvas until its first change. */
+export const canStep = ({ history }: CanvasLike) => ({
+	undo: !!history && history.current > 0,
+	redo: !!history && history.current < history.data.length - 1,
+});
+
 /** Undo or redo, including a change so recent that Obsidian hasn't recorded it. */
 export function stepHistory(canvas: CanvasLike, direction: "undo" | "redo") {
 	if (canvas.readonly) return;

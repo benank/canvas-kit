@@ -6,17 +6,25 @@ import { BRUSH_SIZES, BrushSettings, HIGHLIGHT_COLORS, INK_COLORS } from "./sett
 
 export type ToolId = "select" | "lasso" | Brush | "eraser" | "frame" | "text";
 /** Buttons that do something, or open choices, without becoming the active tool. */
-type ActionId = "image" | "card" | "done";
+const ACTIONS = ["image", "card", "undo", "redo", "done"] as const;
+type ActionId = (typeof ACTIONS)[number];
 export type ButtonId = ToolId | ActionId;
+
+export const isAction = (id: ButtonId): id is ActionId => (ACTIONS as readonly string[]).includes(id);
 
 export interface ButtonDef {
 	id: ButtonId;
 	icon: string;
 	label: string;
-	key: string;
+	key?: string;
 	/** Starts a new group, set off by a thin line. */
 	split?: boolean;
 }
+
+export const HISTORY: ButtonDef[] = [
+	{ id: "undo", icon: "lucide-undo-2", label: "Undo", split: true },
+	{ id: "redo", icon: "lucide-redo-2", label: "Redo" },
+];
 
 export const BUTTONS: ButtonDef[] = [
 	{ id: "select", icon: "lucide-mouse-pointer-2", label: "Select", key: "v" },
@@ -29,6 +37,7 @@ export const BUTTONS: ButtonDef[] = [
 	{ id: "text", icon: "lucide-type", label: "Text", key: "t" },
 	{ id: "image", icon: "lucide-image", label: "Image", key: "i" },
 	{ id: "card", icon: "lucide-sticky-note", label: "Card or note", key: "c" },
+	...HISTORY,
 ];
 
 const isBrush = (id: ButtonId): id is Brush => id === "pen" || id === "pencil" || id === "highlighter";
@@ -43,7 +52,11 @@ export interface BarHost {
 	brushes: Record<Brush, BrushSettings>;
 	eraser: { size: number; whole: boolean };
 	colors: { customColor: string | null };
+	canUndo: boolean;
+	canRedo: boolean;
 	setTool(id: ToolId): void;
+	undo(): void;
+	redo(): void;
 	saveSettings(): void;
 	/** For the `done` button. */
 	finish?(): void;
@@ -54,7 +67,7 @@ export class Bar<H extends BarHost = BarHost> {
 	private el: HTMLElement;
 	private pop: HTMLElement | null = null;
 	private popFor: ButtonId | null = null;
-	private buttons = new Map<ButtonId, HTMLElement>();
+	private buttons = new Map<ButtonId, HTMLButtonElement>();
 
 	constructor(protected host: H) {
 		this.el = host.barEl.createDiv({ cls: "ck-bar", attr: { role: "toolbar", "aria-label": "Drawing tools" } });
@@ -78,6 +91,10 @@ export class Bar<H extends BarHost = BarHost> {
 	press(id: ButtonId) {
 		const wasOpen = this.popFor === id;
 		if (id === "done") return this.host.finish?.();
+		if (id === "undo" || id === "redo") {
+			this.closeOptions();
+			return this.host[id]();
+		}
 		if (id === "image" || id === "card") {
 			this.closeOptions();
 			if (!wasOpen) this.openOptions(id);
@@ -90,8 +107,11 @@ export class Bar<H extends BarHost = BarHost> {
 	}
 
 	update() {
-		const { brushes, toolId } = this.host;
+		const { brushes, toolId, canUndo, canRedo } = this.host;
 		for (const [id, button] of this.buttons) {
+			if (id === "undo") button.disabled = !canUndo;
+			if (id === "redo") button.disabled = !canRedo;
+			if (isAction(id)) continue;
 			button.toggleClass("is-active", id === toolId);
 			button.setAttr("aria-pressed", String(id === toolId));
 			if (isBrush(id)) button.style.setProperty("--ck-tint", brushes[id].color ?? "var(--text-normal)");

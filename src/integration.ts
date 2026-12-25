@@ -35,6 +35,8 @@ export interface IntegrationHooks {
 	editText(node: CanvasNodeLike): void;
 	/** Obsidian has just built the menu for the current selection. */
 	selectionMenu(canvas: CanvasLike, menuEl: HTMLElement): void;
+	/** There's something else to undo or redo. */
+	historyChanged(canvas: CanvasLike): void;
 }
 
 /**
@@ -74,7 +76,7 @@ export class CanvasIntegration {
 	}
 
 	private patchCanvasClass(canvas: CanvasInternals, proto: CanvasInternals) {
-		const { patches } = this;
+		const { patches, hooks } = this;
 		patchZoomLimits(patches);
 		patchZoomHelpers(patches, canvas);
 
@@ -87,6 +89,11 @@ export class CanvasIntegration {
 		patches.wrap(proto, "requestSave", (original) => function (this: CanvasLike, pushHistory) {
 			reconcile(this);
 			original!.call(this, pushHistory);
+		});
+
+		patches.wrap(proto, "updateHistoryUI", (original) => function (this: CanvasLike) {
+			original?.call(this);
+			hooks.historyChanged(this);
 		});
 
 		// What moves with a frame. Obsidian only takes items that are entirely

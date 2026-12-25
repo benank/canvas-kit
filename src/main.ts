@@ -1,6 +1,6 @@
 import { App, ItemView, MarkdownView, Notice, Plugin, PluginSettingTab, Setting } from "obsidian";
 import { BUILD } from "build-stamp";
-import { BUTTONS } from "./bar";
+import { BUTTONS, isAction } from "./bar";
 import { Board } from "./board";
 import { CanvasLike, CanvasViewLike } from "./canvas";
 import { InputTestModal } from "./diagnostics";
@@ -22,6 +22,7 @@ export default class CanvasKitPlugin extends Plugin implements EditorHost {
 	private integration = new CanvasIntegration({
 		editText: (node) => this.boardOf(node.canvas)?.text.edit(node),
 		selectionMenu: (canvas, menuEl) => this.boardOf(canvas)?.editor?.extendSelectionMenu(menuEl),
+		historyChanged: (canvas) => this.boardOf(canvas)?.editor?.historyChanged(),
 	});
 	private saveTimer = 0;
 
@@ -70,7 +71,7 @@ export default class CanvasKitPlugin extends Plugin implements EditorHost {
 				},
 			});
 		for (const { id, label } of BUTTONS) {
-			if (id !== "image" && id !== "card" && id !== "done") command(`tool-${id}`, `${label} tool`, (b) => b.editor?.setTool(id));
+			if (!isAction(id)) command(`tool-${id}`, `${label} tool`, (b) => b.editor?.setTool(id));
 		}
 		command("renumber-shots", "Renumber shots", (b) => {
 			const n = renumberShots(b.view.canvas!, (label) => SHOT_NAME.test(label));

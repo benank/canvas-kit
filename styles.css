@@ -723,8 +723,13 @@ body .canvas-node.ck-drawing .canvas-node-content {
 
 .ck-bar {
 	bottom: var(--size-4-4);
-	left: 50%;
-	transform: translateX(-50%);
+	left: 0;
+	right: 0;
+	width: max-content;
+	max-width: calc(100% - 16px); /* two rows in a slim split view */
+	margin-inline: auto;
+	flex-wrap: wrap;
+	justify-content: center;
 	align-items: center;
 	gap: 2px;
 	padding: 3px;
@@ -754,6 +759,10 @@ body .canvas-node.ck-drawing .canvas-node-content {
 	border-radius: var(--radius-s);
 	--icon-size: 19px;
 	--icon-stroke: 1.75px;
+}
+
+.ck-bar .ck-bar-button:disabled {
+	opacity: 0.35;
 }
 
 .ck-bar .ck-bar-button.is-active {
