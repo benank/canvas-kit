@@ -2,8 +2,8 @@ import { CanvasNodeLike } from "./canvas";
 
 /** Showing the ink and tape that Canvas Kit 0.x saved, one stroke per node. */
 
-/** Every element ink and washi tape were ever saved with. */
-const SHAPES = new Set(["svg", "g", "path", "rect", "defs", "pattern", "clippath", "image"]);
+/** Every element ink and washi tape were ever saved with (some tape is a CSS pattern in a div). */
+const SHAPES = new Set(["svg", "g", "path", "rect", "circle", "defs", "pattern", "clippath", "image", "foreignobject", "div"]);
 
 /**
  * Mount a self-authored SVG string into an element as parsed DOM nodes.
