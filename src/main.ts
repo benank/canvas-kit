@@ -11,9 +11,12 @@ import {
 } from "obsidian";
 import { getStroke } from "perfect-freehand";
 import { BUILD } from "build-stamp";
+import { CanvasLike, CanvasNodeLike, CanvasViewLike, INK_MARK, isInkNode } from "./canvas";
 import { InputTestModal } from "./diagnostics";
+import { CanvasIntegration } from "./integration";
 import { isIPad } from "./platform";
 import { watchForNewBuild } from "./updater";
+import { clampZoom } from "./zoom";
 
 // ---------- Settings ----------
 
@@ -89,7 +92,6 @@ const PALETTE = ["#1e1e1e", "#D4523B", "#E1C63B", "#6F9B32", "#3065C9", "#CB73C4
 // Highlighter presets: 5 pastels (pink, orange, yellow, green, cyan) + custom.
 const HIGHLIGHT_PALETTE = ["#f2a7dd", "#f5b266", "#f7ee7f", "#b6f08c", "#85efe4"];
 
-const INK_MARK = "cp-ink"; // class marker inside stored SVG text
 
 // Brush-size presets shown as ticks on the stroke slider (Procreate-style).
 // Sizes are evenly spaced (6.5 apart, rounded per mark) but the DESIGN places the ticks with
@@ -629,84 +631,6 @@ interface PencilStroke {
 	shape?: "line" | "closed";
 }
 
-interface CanvasNodeLike {
-	nodeEl?: HTMLElement;
-	text?: string;
-	x?: number;
-	y?: number;
-	width?: number;
-	height?: number;
-	startEditing?: () => void;
-	getData?: () => Record<string, unknown>;
-	setData?: (data: Record<string, unknown>) => void;
-	moveAndResize?: (r: { x: number; y: number; width: number; height: number }) => void;
-	unknownData?: Record<string, unknown>;
-}
-
-interface CanvasLike {
-	wrapperEl: HTMLElement;
-	nodes?: Map<string, CanvasNodeLike>;
-	posFromEvt?: (evt: { clientX: number; clientY: number }) => { x: number; y: number };
-	createTextNode?: (opts: {
-		pos: { x: number; y: number };
-		size?: { width: number; height: number };
-		text?: string;
-		save?: boolean;
-		focus?: boolean;
-	}) => CanvasNodeLike | undefined;
-	createGroupNode?: (opts: {
-		pos: { x: number; y: number };
-		size: { width: number; height: number };
-		label?: string;
-		save?: boolean;
-		focus?: boolean;
-	}) => CanvasNodeLike | undefined;
-	createFileNode?: (opts: {
-		pos: { x: number; y: number };
-		size?: { width: number; height: number };
-		file: TFile;
-		subpath?: string;
-		save?: boolean;
-		focus?: boolean;
-	}) => CanvasNodeLike | undefined;
-	removeNode?: (node: CanvasNodeLike) => void;
-	requestSave?: (pushHistory?: boolean) => void;
-	/** Obsidian's debounced history push (250ms); .run() flushes it immediately. */
-	requestPushHistory?: { run?: () => void };
-	deselectAll?: () => void;
-	selectOnly?: (node: CanvasNodeLike) => void;
-	zoomToBbox?: (bbox: { minX: number; minY: number; maxX: number; maxY: number }) => void;
-	selection?: Set<CanvasNodeLike>;
-	// Viewport + history internals (used for touch pan/zoom and gesture undo).
-	panBy?: (dx: number, dy: number) => void;
-	markViewportChanged?: () => void;
-	zoom?: number;
-	tZoom?: number;
-	scale?: number;
-	undo?: () => void;
-	redo?: () => void;
-	getData?: () => unknown;
-	history?: { data: unknown[]; current: number };
-	pushHistory?: (data: unknown) => void;
-	getIntersectingNodes?: (bbox: {
-		minX: number;
-		minY: number;
-		maxX: number;
-		maxY: number;
-	}) => CanvasNodeLike[];
-	selectAll?: (nodes?: CanvasNodeLike[]) => void;
-}
-
-/** True for nodes created by the marker/highlighter/tape tools. */
-function isInkNode(node: CanvasNodeLike): boolean {
-	const t = node.text;
-	return typeof t === "string" && t.startsWith("<svg") && t.includes(INK_MARK);
-}
-
-interface CanvasViewLike extends ItemView {
-	canvas?: CanvasLike;
-}
-
 type ToolId =
 	| "select"
 	| "marquee"
@@ -735,6 +659,7 @@ type CardMode = "empty" | "new" | "existing";
 export default class CanvasPencilPlugin extends Plugin {
 	settings: CanvasPencilSettings;
 	private toolbars = new Map<CanvasViewLike, CanvasToolbar>();
+	private integration = new CanvasIntegration();
 
 	async onload() {
 		await this.loadSettings();
@@ -782,6 +707,7 @@ export default class CanvasPencilPlugin extends Plugin {
 	onunload() {
 		for (const tb of this.toolbars.values()) tb.destroy();
 		this.toolbars.clear();
+		this.integration.unload();
 		activeDocument.body.removeClass("canvas-kit-hide-bottom-bar");
 	}
 
@@ -831,6 +757,7 @@ export default class CanvasPencilPlugin extends Plugin {
 			if (!view.canvas) continue;
 			live.add(view);
 			if (!this.toolbars.has(view)) {
+				this.integration.attach(view.canvas);
 				this.toolbars.set(view, new CanvasToolbar(this, view));
 			}
 		}
@@ -3091,7 +3018,7 @@ abstract class ToolOverlay {
 		) {
 			const before = c.posFromEvt({ clientX: cx - dx, clientY: cy - dy });
 			if (ratio !== 1 && typeof c.markViewportChanged === "function") {
-				const zoom = Math.max(-4, Math.min(1, Math.log2(c.scale * ratio)));
+				const zoom = clampZoom(Math.log2(c.scale * ratio));
 				c.zoom = c.tZoom = zoom;
 				c.scale = Math.pow(2, zoom);
 				c.markViewportChanged();
