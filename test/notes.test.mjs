@@ -241,6 +241,16 @@ test("a bracket with long arms still belongs to its paragraph", () => {
 	assert.deepEqual([fits, held], ["box", section]);
 });
 
+test("a steep arrow in the margin isn't taken for a bracket", () => {
+	const para = "A car arrives at the house in the rain.";
+	const [, t, r] = boxOf(para);
+	for (const x of [r + 4, COLUMN.right + 4]) {
+		const [fits, held] = about(draw([[x + 70, t + 98], [x + 40, t + 50], [x, t + 8]]));
+		assert.notEqual(fits, "box");
+		assert.equal(held, para);
+	}
+});
+
 test("an arrow holds on loosely to the paragraph it points at", () => {
 	const para = "A car arrives at the house in the rain.";
 	const [, t, r] = boxOf(para);

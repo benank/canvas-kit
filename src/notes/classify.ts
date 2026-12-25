@@ -57,7 +57,7 @@ export function targetOf(
 	if (!words.length && !solids.length) return null;
 	const b = strokeBounds(stroke);
 	const box = { left: b.minX / UNITS, top: b.minY / UNITS, right: b.maxX / UNITS, bottom: b.maxY / UNITS };
-	return circled(stroke, box, words, text) ?? underlined(box, words, text, em) ?? beside(box, words, text, em)
+	return circled(stroke, box, words, text) ?? underlined(box, words, text, em) ?? beside(stroke, box, words, text, em)
 		?? nearest(stroke, box, [...linesOf(words, text), ...solids], text, em, column);
 }
 
@@ -137,10 +137,9 @@ function underlined(box: Box, words: Word[], text: string, em: number): Target |
 }
 
 /** A bracket or line down the side of the text. */
-function beside(box: Box, words: Word[], text: string, em: number): Target | null {
+function beside(s: Stroke, box: Box, words: Word[], text: string, em: number): Target | null {
 	const [width, height] = [box.right - box.left, box.bottom - box.top];
-	// A bracket may have long arms. Something that small is more likely a letter.
-	if (height < em * 2 || width > height * (height > em * 4 ? 0.9 : 0.5)) return null;
+	if (height < em * 2 || width > height * 0.9) return null;
 	const rows = rowsOf(words).filter((r) => {
 		const { y } = centre(r[0].box);
 		return y > box.top && y < box.bottom;
@@ -149,6 +148,13 @@ function beside(box: Box, words: Word[], text: string, em: number): Target | nul
 	const all = rows.flat();
 	const crossed = all.filter((w) => centre(w.box).x > box.left && centre(w.box).x < box.right);
 	const [left, right] = [Math.min(...all.map((w) => w.box.left)), Math.max(...all.map((w) => w.box.right))];
+	// A bracket with long arms has both its ends towards the text, unlike an arrow.
+	// A small one is more likely a letter.
+	if (width > height * 0.5) {
+		const toLeft = centre(box).x > (left + right) / 2;
+		const ends = [s.pts[0], s.pts[s.pts.length - 2]].map((x) => x / UNITS - centre(box).x);
+		if (height < em * 4 || !ends.every((x) => (toLeft ? x < 0 : x > 0))) return null;
+	}
 	if (crossed.length > all.length * 0.15 || box.right < left - em * 4 || box.left > right + em * 4) return null;
 	return { ...span(all[0], all[all.length - 1], words, text, "box"), side: true };
 }
