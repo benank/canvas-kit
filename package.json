@@ -1,7 +1,7 @@
 {
   "name": "canvas-kit",
   "version": "1.0.0",
-  "description": "A FigJam-style annotation toolbar for Obsidian Canvas.",
+  "description": "Storyboarding on Obsidian Canvas with iPad and Apple Pencil.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",

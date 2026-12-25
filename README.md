@@ -1,95 +1,70 @@
-
-
 # Canvas Kit
 
-<img alt="banner" src="https://github.com/user-attachments/assets/6ad8997c-c35f-497c-b6f5-ca2cd57186fa" />
+Storyboarding on Obsidian Canvas with an iPad and Apple Pencil.
 
+This is a fork of [Canvas Kit by yaye.work](https://github.com/yaye-work/canvas-kit), rebuilt around drawing in shot frames. The drawing tools appear **on iPad only**. On a Mac, PC or phone there are no extra buttons, but frames and drawings are shown and can be selected, moved, recolored and deleted like any other canvas item.
 
-Add marker, highlighter, tape, text tool, quick drag-out card, make new notes or embed straight in the canvas FAST. Interactive table.
-Your canvas power house with annonations.
-
-Ink is stored as inline SVG inside ordinary canvas text nodes — **no separate files, no drawings folder**. Everything lives in the canvas file itself.
+Everything is saved inside the `.canvas` file: no separate drawing files.
 
 ## Tools
 
-- **Select Area** (`S`) — drag a marquee to select everything it touches, then move or delete the lot. Especially handy on iPad, where drag-to-select isn't otherwise available. While any tool is active on touch devices: **two-finger tap = undo, three-finger tap = redo**, and two fingers pan/pinch-zoom the canvas.
+The bar sits at the bottom of the canvas. Tap a tool to pick it and see its options; tap it again to hide them.
 
-- **Draw Kit** (`M`) — Smooth freehand Marker,Highlighter, Washi Tape with different designs (you can also upload any image and it will become a tape).
-<img alt="Draw Kit" src="https://github.com/user-attachments/assets/ac19f481-9e50-4142-8488-867a68072064" />
+| Tool | Key | What it does |
+| --- | --- | --- |
+| **Select** | `V` | Tap anything to select it, including a frame's body or a drawing. Drag a selected item to move it. |
+| **Lasso** | `L` | Circle strokes to move, resize, duplicate, recolor or delete them, within a frame or across frames. |
+| **Pen** | `P` | A line of even width. |
+| **Pencil** | `B` | Gets wider with pressure and when you tilt the Pencil. |
+| **Highlighter** | `H` | Wide and see-through, drawn behind your lines. |
+| **Eraser** | `E` | Rubs out part of a line, or whole lines. |
+| **Frame** | `F` | Pick an aspect ratio, then tap to place a frame or drag to size it. |
+| **Text** | `T` | Tap and type. Resize the text to scale it. |
+| **Image** | `I` | From Photos, Files or your vault. It goes into the selected frame. |
+| **Card or note** | `C` | An Obsidian card, or a note from your vault. |
 
-- **Just Text Please** (`T`) — click anywhere and start typing, no outline or nested in a card. Supports markdown. Resize a text to scale it uniformly, recolor it with the node's color button, and re-open it for editing via the Edit button.
-<img alt="TEXT" src="https://github.com/user-attachments/assets/97ab5f95-1dae-4f19-af4c-8ec95459e474" />
+Hold the Pencil still at the end of a stroke to straighten it into a line, rectangle, triangle or ellipse.
 
-- **Better Cards** (`C`) — Create and resize your card in a single drag. Quick add existing note and new note. 
-<img alt="card" src="https://github.com/user-attachments/assets/74d1e109-7471-40ce-a876-8e9bb2f18558" />
+### Frames
 
-  A sub-toolbar picks what the card is:
-    - *Empty* — a blank card.
-    - *New note* — creates a note in your vault and embeds it in one gesture.
-    - *Existing note* — pick a note from an inline search and drop it in.
-    - A blank card also shows **new note / embed** buttons on its edge while selected, so you can turn it into a new or existing note in place.
-  
-- **Drag and Make Section** (`G`) — Similar to Figma's frame tool: drag a marquee to create a section; then you can rename the section straight away.
+- Frames are named **Shot 1**, **Shot 2** and so on. Tap a name to change it.
+- Whatever is inside a frame moves with it. Each frame's drawing is a single layer that you can select by itself.
+- With a frame selected, the menu above it has **Frame settings** (aspect ratio, and whether the drawing is cropped to the frame) and **Add next shot**.
+- The **Renumber shots** command renames the numbered shots in reading order. Names you typed yourself stay as they are.
 
-<img width="749" height="517" alt="Drag Section" src="https://github.com/user-attachments/assets/77cd12ae-9c91-4683-be2c-3812902f3fda" />
+### Fingers and Pencil
 
-- **Table** (`B`) — drag to set rows × columns; a borderless, interactive table you can edit in place. Drag the row/column handles to reorder, **click** a handle to select a row/column (then delete it with the trash button or `Delete`), and drag the dividers to resize.
-<img width="749" height="517" alt="Table" src="https://github.com/user-attachments/assets/cc7b22b5-cdfd-4072-afbc-794f990db8b0" />
+- With a drawing tool out, only the Pencil draws. One finger taps to select and never moves the canvas.
+- Two fingers pan and zoom. Tap with two fingers to undo, three to redo.
+- A resting palm is ignored, and any movement it caused before the Pencil touched down is taken back.
 
-- **Image** (`I`) — a previewable image picker: search your vault's images as thumbnails, or **upload** one from your computer, then drag to place it.
-<img width="749" height="517" alt="image" src="https://github.com/user-attachments/assets/55512b41-f7af-442a-a444-652b5cdc3295" />
+Canvas normally stops zooming in at 2×. This raises the limit to 32×, and ink is vector, so it stays sharp.
 
-## Tips
+## Older drawings
 
-- **Right-click** exits the current tool (back to Select). Right-clicking while editing text finishes the edit.
-- The draw button remembers the last sub-tool you used and reopens it.
-
-## Settings
-
-- **Toolbar size** — scale the toolbar to taste.
-- **Hide Obsidian's bottom bar** — hide the built-in add-to-canvas bar (Canvas Kit replaces it).
-- **Default marker color / size**, **default text size**, and a slot to remove a custom tape image.
-- **Handwriting to text** — MyScript application + HMAC keys and the recognition language.
+Ink, washi tape, text and tables made with Canvas Kit 0.x still show and can be selected, moved and erased. Tables can still be edited. There are no buttons for making new tables or tape.
 
 ## Install
 
-### From Community Plugins
+Build it (below) and copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/canvas-kit/`, then turn on **Canvas Kit** in *Settings → Community plugins*.
 
-*Settings → Community plugins → Browse*, search for **Canvas Kit**, install, and enable. (Pending review.)
+It uses the same plugin id as the original, so it replaces it. **Don't press Update** on Canvas Kit in Obsidian's plugin list: that would bring the original back.
 
-### Manual
+## Good to know
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/yaye-work/canvas-kit/releases).
-2. Copy them into `<vault>/.obsidian/plugins/canvas-kit/`.
-3. Reload Obsidian and enable **Canvas Kit** in *Settings → Community plugins*.
-
-## Caveats
-
-- Canvas has no official plugin API; this relies on undocumented internals (e.g. `posFromEvt`, `createTextNode`, `createFileNode`, `createGroupNode`, `removeNode`) and may need a patch after an Obsidian update.
-- On devices without the plugin, ink nodes render as the raw SVG markup (or whatever Obsidian's markdown HTML rendering makes of it) and borderless nodes get their frame back — content is never lost, only styling.
+- Obsidian has no official Canvas API. This relies on internals and may need a fix after an Obsidian update.
+- On a device without the plugin, a drawing shows as SVG markup or a plain image. Nothing is lost.
 
 ## Development
 
 ```sh
 npm install
-npm run dev    # watch build
-npm run build  # type-check + production build
+npm test
+npm run build
 ```
+
+To copy each build into a vault, put the vault's path in a file called `.vault-path` (ignored by git), or set `CANVAS_KIT_VAULT`. When a synced device receives a new build, it offers to load it.
 
 ## License
 
-[MIT](LICENSE) © yaye.work
-
-## Support
-
-Thank you for using Canvas Kit! If you run into a bug or have an idea, please open an issue. Feature requests and bug reports are very welcome.
-
-And if you find CanvasKit useful, you can:
-
-[<img width=auto height="70" alt="buymea bubbletea" src="https://github.com/user-attachments/assets/0f9d8765-d124-4e63-8668-bf06100b7c0a" />](https://buymeacoffee.com/yaye.work)
-
-It's genuinely appreciated.
-
-Happy noting! 
-Yaye
-
+[MIT](LICENSE) © yaye.work. If you find it useful, you can [support the original author](https://buymeacoffee.com/yaye.work).
