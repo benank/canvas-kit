@@ -3,10 +3,14 @@ import { Brush } from "./ink";
 
 /** Turning raw Pencil readings into line width and a steadier path. */
 
+/** An Apple Pencil's pressure is a share of the hardest press it can measure.
+ *  Ordinary writing is around a quarter of that, and a firm line about half. */
+const FIRM = 0.5;
+
 /** Pencil width as a share of the brush size, from pressure (0..1) and altitude
  *  (radians; upright is PI/2). Laid flat, the pencil shades with its side. */
 export function pencilWidth(pressure: number, altitude: number): number {
-	const press = Math.pow(Math.min(1, Math.max(0, pressure) / 0.75), 0.75);
+	const press = Math.pow(Math.min(1, Math.max(0, pressure) / FIRM), 0.9);
 	const flat = Math.min(1, Math.max(0, (0.8 - altitude) / 0.4));
 	return (0.14 + 0.86 * press) * (1 + 3.5 * flat * flat);
 }
