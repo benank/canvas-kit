@@ -48,7 +48,7 @@ On iPad, tap the pen button at the top of a note to draw on it, and **Done** (or
 
 Ink holds on to what it's about, and moves along when you edit the note, turn the iPad or open the note on a phone:
 
-- **Arrows, handwriting and notes in the margin** stay with the paragraph, heading, picture or table row they're next to, and keep their shape.
+- **Arrows, handwriting and notes in the margin** stay with the paragraph, heading, picture or table row they're next to, and keep their shape. In a narrow window, what's in the margin runs off the edge rather than over the text.
 - **Circles, boxes and brackets** stretch to stay around the section, paragraph or words you drew them around.
 - **Underlines** stay under their words, also when those wrap onto another line.
 - **The highlighter** snaps to whole words. Away from text it draws freely.

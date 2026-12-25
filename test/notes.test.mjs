@@ -153,14 +153,12 @@ test("changes from two devices are combined", () => {
 
 // ---------- fitting ----------
 
-const view = { left: 0, right: 800 };
-
 test("a circle keeps its margins round a paragraph that wraps differently", () => {
 	const loop = Array.from({ length: 41 }, (_, i) => ({ x: 7000 + Math.cos(i / 6.366) * 7400, y: 700 + Math.sin(i / 6.366) * 1000, w: 1 }));
 	const m = { ...circle("aaaaaaaa", "door"), width: 14000, height: 1400, strokes: [ink.makeStroke("pen", null, 36, loop)] };
-	const same = fit.placeInk(m, { box: { left: 50, top: 100, right: 750, bottom: 170 }, rows: [], em: 16 }, view);
+	const same = fit.placeInk(m, { box: { left: 50, top: 100, right: 750, bottom: 170 }, rows: [], em: 16 });
 	assert.equal(same.strokes, m.strokes);
-	const narrow = fit.placeInk(m, { box: { left: 20, top: 100, right: 360, bottom: 260 }, rows: [], em: 16 }, view);
+	const narrow = fit.placeInk(m, { box: { left: 20, top: 100, right: 360, bottom: 260 }, rows: [], em: 16 });
 	const b = ink.boundsOf(narrow.strokes);
 	const px = [b.minX, b.minY, b.maxX, b.maxY].map((v) => Math.round(v / 20));
 	// The same 20 and 15 pixels outside, plus half the line.
@@ -170,7 +168,7 @@ test("a circle keeps its margins round a paragraph that wraps differently", () =
 test("an underline wraps along with its words", () => {
 	const m = { ...circle("aaaaaaaa", "door"), fit: "line", width: 6000, height: 360, strokes: [ink.makeStroke("pen", null, 36, [{ x: 0, y: 400, w: 1 }, { x: 6000, y: 400, w: 1 }])] };
 	const rows = [{ left: 200, top: 0, right: 300, bottom: 18 }, { left: 0, top: 24, right: 200, bottom: 42 }];
-	const placed = fit.placeInk(m, { box: { left: 0, top: 0, right: 320, bottom: 42 }, rows, em: 16 }, view);
+	const placed = fit.placeInk(m, { box: { left: 0, top: 0, right: 320, bottom: 42 }, rows, em: 16 });
 	assert.equal(placed.strokes.length, 2);
 	const [a, b] = placed.strokes.map(ink.strokeBounds);
 	assert.ok(a.minX >= 3900 && a.maxX <= 6100 && a.maxY < 480, JSON.stringify(a));
@@ -235,6 +233,14 @@ test("a line down the side holds on to the paragraph beside it", () => {
 	assert.deepEqual(about(draw([[l - 14, t], [l - 15, (t + b) / 2], [l - 14, b]])), ["box", para, true]);
 });
 
+test("a bracket with long arms still belongs to its paragraph", () => {
+	const section = "A car arrives at the house in the rain.\n\nThe door is already open. Nobody answers when she calls.";
+	const [, t, , b] = boxOf(section);
+	const x = COLUMN.right + 8;
+	const [fits, held] = about(draw([[x - 30, t + 4], [x + 28, t - 6], [x + 28, b], [x - 20, b + 8]]));
+	assert.deepEqual([fits, held], ["box", section]);
+});
+
 test("an arrow holds on loosely to the paragraph it points at", () => {
 	const para = "A car arrives at the house in the rain.";
 	const [, t, r] = boxOf(para);
@@ -260,12 +266,11 @@ test("ink beside a picture goes with the picture", () => {
 test("ink in the margin keeps its distance to the column when the text beside it grows", () => {
 	const note = draw([[740, 10], [760, 14]]);
 	const m = { kind: "ink", fit: "margin", span: {}, em: 16, strokes: [note], width: 700 * 20, height: 24 * 20 };
-	const placed = (width, height, right) =>
-		fit.placeInk(m, { box: { left: 50, top: 100, right: 50 + width, bottom: 100 + height }, rows: [], em: 16 }, { left: 4, right });
-	const [as, grown] = [placed(700, 24, 1200), placed(700, 48, 1200)];
+	const placed = (width, height) =>
+		fit.placeInk(m, { box: { left: 50, top: 100, right: 50 + width, bottom: 100 + height }, rows: [], em: 16 });
+	const [as, grown] = [placed(700, 24), placed(700, 48)];
 	assert.equal(grown.x, as.x);
 	assert.ok(grown.y > as.y && grown.y < as.y + 24);
-	// A pane that gets narrower pushes it back into view, even if the column stays as wide.
-	const tight = placed(700, 24, 780);
-	assert.ok(tight.x + ink.strokeBounds(note).maxX / 20 <= 780.01);
+	// A narrower column takes it along, off the edge of the pane if need be.
+	assert.ok(Math.abs(as.x - placed(400, 48).x - 300) < 0.01);
 });

@@ -40,7 +40,7 @@ export function stretch(v: number, was: number, now: number, scale: number): num
 	return v >= was ? now + (v - was) * scale : (v / was) * now;
 }
 
-export function placeInk(m: InkMark, place: Place, view: { left: number; right: number }): Placed {
+export function placeInk(m: InkMark, place: Place): Placed {
 	const { box, rows, em } = place;
 	const scale = em / m.em / UNITS;
 	const width = box.right - box.left;
@@ -49,11 +49,10 @@ export function placeInk(m: InkMark, place: Place, view: { left: number; right: 
 	if (isLoose(m.fit)) {
 		const b = boundsOf(m.strokes)!;
 		const [cx, cy] = [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2];
-		let x = box.left + (same ? 0 : stretch(cx, m.width, width, scale) - cx * scale);
+		// Never moved to fit the pane: in a narrow one, what's in the margin is
+		// better cut off than on top of the text.
+		const x = box.left + (same ? 0 : stretch(cx, m.width, width, scale) - cx * scale);
 		const y = box.top + (same ? 0 : stretch(cy, m.height, height, scale) - cy * scale);
-		// A note in a wide margin still has to be found where there is none.
-		x -= Math.max(0, x + b.maxX * scale - view.right);
-		x += Math.max(0, view.left - (x + b.minX * scale));
 		return { strokes: m.strokes, x, y, scale };
 	}
 	if (same || (m.fit === "line" && rows.length <= 1 && Math.abs(width - m.width * scale) < JITTER)) {

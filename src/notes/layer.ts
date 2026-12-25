@@ -41,7 +41,6 @@ export class InkLayer {
 		const { text } = this;
 		text.refresh();
 		const em = text.em();
-		const view = { left: 4, right: text.scroller.clientWidth - 4 };
 		const gone = new Set(this.shown.keys());
 		// All the reading first, then the writing, so the page is laid out once.
 		const todo: (() => void)[] = [];
@@ -53,7 +52,7 @@ export class InkLayer {
 			} else {
 				const place = this.placeOf(mark, em);
 				if (!place) continue;
-				const placed = placeInk(mark, place, view);
+				const placed = placeInk(mark, place);
 				todo.push(() => this.showInk(mark, placed));
 			}
 			gone.delete(mark.id);

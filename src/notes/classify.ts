@@ -139,7 +139,8 @@ function underlined(box: Box, words: Word[], text: string, em: number): Target |
 /** A bracket or line down the side of the text. */
 function beside(box: Box, words: Word[], text: string, em: number): Target | null {
 	const [width, height] = [box.right - box.left, box.bottom - box.top];
-	if (height < em * 2 || width > height * 0.5) return null;
+	// A bracket may have long arms. Something that small is more likely a letter.
+	if (height < em * 2 || width > height * (height > em * 4 ? 0.9 : 0.5)) return null;
 	const rows = rowsOf(words).filter((r) => {
 		const { y } = centre(r[0].box);
 		return y > box.top && y < box.bottom;

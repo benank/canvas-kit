@@ -35,6 +35,8 @@ export const PAGE: Space = { x: 0, y: 0, k: UNITS };
 
 /** Writing goes on in the same mark for this long, and this close by. */
 const GOING_ON_MS = 1200;
+/** In the margin, the next line of a note may take longer, and starts lower down. */
+const NEXT_LINE_MS = 10_000;
 
 // ---------- making marks ----------
 
@@ -192,6 +194,7 @@ export class NotePen implements Tool {
 		const { ink, text, layer } = this.ctx;
 		const now = performance.now();
 		const em = text.em();
+		const column = text.column();
 		const box = boxOfStrokes([stroke])!;
 		const goingOn = this.last && ink.marks.find((m) => m.id === this.last!.id);
 		const strokes = goingOn ? layer.strokesOf(goingOn.id) : [];
@@ -199,7 +202,9 @@ export class NotePen implements Tool {
 		const gap = area ? gapBetween(area, box) : Infinity;
 		const small = Math.max(box.right - box.left, box.bottom - box.top) < em * 2.5;
 		const quick = now - (this.last?.at ?? -Infinity) < GOING_ON_MS && gap < em && small;
-		const near = gap < em * 1.6 && !this.last?.side;
+		const nextLine = area && box.left < area.right && box.right > area.left && gap < em * 3
+			&& now - (this.last?.at ?? -Infinity) < NEXT_LINE_MS && inMargin(box, column) && inMargin(area, column);
+		const near = (gap < em * 1.6 || nextLine) && !this.last?.side;
 		let made = quick ? null : makeInkMark(text, [stroke]);
 		// Handwriting is many strokes, and has to stay in one piece.
 		if (goingOn && (quick || (made && isLoose(made.mark.fit) && near))) {
