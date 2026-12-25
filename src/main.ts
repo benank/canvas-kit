@@ -11,6 +11,7 @@ import {
 } from "obsidian";
 import { getStroke } from "perfect-freehand";
 import { BUILD } from "build-stamp";
+import { isIPad } from "./platform";
 import { watchForNewBuild } from "./updater";
 
 // ---------- Settings ----------
@@ -743,7 +744,7 @@ export default class CanvasPencilPlugin extends Plugin {
 			id: "toggle-marker",
 			name: "Toggle marker tool on active canvas",
 			checkCallback: (checking) => {
-				const view = this.getActiveCanvasView();
+				const view = isIPad() ? this.getActiveCanvasView() : null;
 				if (!view) return false;
 				if (!checking) {
 					const tb = this.toolbars.get(view);
@@ -775,9 +776,13 @@ export default class CanvasPencilPlugin extends Plugin {
 		activeDocument.body.removeClass("canvas-kit-hide-bottom-bar");
 	}
 
-	/** Toggle a body class that hides Obsidian's bottom add-to-canvas bar. */
+	/** Toggle a body class that hides Obsidian's bottom add-to-canvas bar. iPad
+	 *  only: settings sync, and other devices have no Canvas Kit bar to replace it. */
 	applyBottomBarVisibility() {
-		activeDocument.body.toggleClass("canvas-kit-hide-bottom-bar", this.settings.hideBottomBar);
+		activeDocument.body.toggleClass(
+			"canvas-kit-hide-bottom-bar",
+			isIPad() && this.settings.hideBottomBar
+		);
 	}
 
 	/** Re-apply the toolbar scale to every live canvas toolbar. */
@@ -966,7 +971,12 @@ const CARD_MODES: { id: CardMode; icon: string; label: string; svg?: string }[] 
 	{ id: "existing", icon: "file-search", label: "Existing note — drag, then pick a note", svg: ICON_CARD_EXISTING },
 ];
 
+/**
+ * One per open canvas. Renders ink, text and tables on every device; the bar,
+ * tools, shortcuts and gestures are only built where drawing is available.
+ */
 class CanvasToolbar {
+	readonly canDraw = isIPad();
 	tool: ToolId = "select";
 	markerMode: MarkerMode = "draw";
 	marqueeMode: "rect" | "lasso" = "lasso";
@@ -990,7 +1000,7 @@ class CanvasToolbar {
 		return this.view.containerEl.ownerDocument;
 	}
 
-	private barEl: HTMLElement;
+	private barEl: HTMLElement | null = null;
 	private subBarEl: HTMLElement | null = null;
 	private sizeSectionEl: HTMLElement | null = null;
 	private styleSectionEl: HTMLElement | null = null;
@@ -998,7 +1008,7 @@ class CanvasToolbar {
 	private cardSearchOutside: ((e: PointerEvent) => void) | null = null;
 	private overlay: ToolOverlay | null = null;
 	private buttons = new Map<ToolId, HTMLElement>();
-	private keyHandler: (e: KeyboardEvent) => void;
+	private keyHandler: ((e: KeyboardEvent) => void) | null = null;
 	private selectionObserver: MutationObserver | null = null;
 	private contextmenuHandler: ((e: MouseEvent) => void) | null = null;
 
@@ -1007,13 +1017,26 @@ class CanvasToolbar {
 		this.markerSize = plugin.settings.strokeSize;
 		this.textSize = plugin.settings.textSize;
 
-		const wrapper = this.view.canvas!.wrapperEl;
-		this.barEl = wrapper.createDiv({ cls: "canvas-pencil-bar" });
+		this.observeNodes();
+		// Right-clicking while editing text should finish editing. Obsidian/Advanced
+		// Canvas swallows `contextmenu` on the textarea itself, so commit from a
+		// document-level capture listener whenever a text editor is active.
+		this.contextmenuHandler = () => this.activeTextEditor?.commit();
+		this.doc.addEventListener("contextmenu", this.contextmenuHandler, true);
+		if (this.canDraw) this.buildEditor();
+		this.refreshNodeStyles();
+	}
+
+	/** The drawing UI: bar, shortcuts, gestures. */
+	private buildEditor() {
+		const plugin = this.plugin;
+		const bar = this.view.canvas!.wrapperEl.createDiv({ cls: "canvas-pencil-bar" });
+		this.barEl = bar;
 		// Islands: each group of tools sits in its own rounded card (per design).
 		let group: HTMLElement | null = null;
 		for (const t of TOOLS) {
 			if (t.id === "table" && !plugin.settings.showTableTool) continue;
-			if (!group || t.sep) group = this.barEl.createDiv({ cls: "canvas-pencil-group" });
+			if (!group || t.sep) group = bar.createDiv({ cls: "canvas-pencil-group" });
 			const btn = group.createDiv({
 				cls: "canvas-pencil-tool",
 				attr: { "aria-label": t.label },
@@ -1042,7 +1065,7 @@ class CanvasToolbar {
 		this.updateMarqueeIcon();
 		this.applyScale();
 		// Hovering the toolbar hides the cursor-following hint so it doesn't overlap.
-		this.barEl.addEventListener("pointerenter", () => this.overlay?.hideHint());
+		bar.addEventListener("pointerenter", () => this.overlay?.hideHint());
 
 		this.keyHandler = (e: KeyboardEvent) => {
 			if (
@@ -1067,6 +1090,12 @@ class CanvasToolbar {
 		};
 		this.view.containerEl.addEventListener("keydown", this.keyHandler, true);
 
+		this.bindUndoGestures();
+		this.bindPenCompat();
+		this.buildSearchButton();
+	}
+
+	private observeNodes() {
 		// Selection changes (is-selected / is-focused toggling on a node) otherwise
 		// only show up in the 1.2s sweep. Watch the node class attributes and
 		// refresh in the SAME microtask — before the browser paints — so the
@@ -1106,17 +1135,6 @@ class CanvasToolbar {
 			childList: true,
 			subtree: true,
 		});
-
-		// Right-clicking while editing text should finish editing. Obsidian/Advanced
-		// Canvas swallows `contextmenu` on the textarea itself, so commit from a
-		// document-level capture listener whenever a text editor is active.
-		this.contextmenuHandler = () => this.activeTextEditor?.commit();
-		this.doc.addEventListener("contextmenu", this.contextmenuHandler, true);
-
-		this.bindUndoGestures();
-		this.bindPenCompat();
-		this.buildSearchButton();
-		this.refreshNodeStyles();
 	}
 
 	// --- canvas search (bottom-right): text, sections, and handwriting ---
@@ -1585,6 +1603,7 @@ class CanvasToolbar {
 	 * everything is painted at full resolution.
 	 */
 	applyScale() {
+		if (!this.barEl) return;
 		const s = this.plugin.settings.toolbarScale || 1;
 		this.barEl.setCssProps({ zoom: String(s) });
 		this.barEl.setCssStyles({ transform: "translateX(-50%)" });
@@ -1705,7 +1724,7 @@ class CanvasToolbar {
 
 	/** Match the cursor to the toolbar's rendered icon size (falls back to 18px). */
 	private iconSizePx(): number {
-		const svg = this.barEl.querySelector(".canvas-pencil-tool svg");
+		const svg = this.barEl?.querySelector(".canvas-pencil-tool svg");
 		const w = svg ? (svg as SVGElement).getBoundingClientRect().width : 0;
 		return w >= 8 ? Math.round(w) : 18;
 	}
@@ -2245,7 +2264,7 @@ class CanvasToolbar {
 		});
 		uploadBtn.addEventListener("click", () => this.pickImageUpload(arm));
 
-		const br = this.barEl.getBoundingClientRect();
+		const br = (this.barEl ?? wrap).getBoundingClientRect();
 		const wr = wrap.getBoundingClientRect();
 		pop.style.left = `${Math.max(8, br.left - wr.left)}px`;
 		pop.style.top = `${br.bottom - wr.top + 10}px`;
@@ -2749,7 +2768,9 @@ class CanvasToolbar {
 				if (!el.dataset.cpNoEdit) {
 					el.dataset.cpNoEdit = "1";
 					try {
-						node.startEditing = () => this.setTool("marker");
+						node.startEditing = () => {
+							if (this.canDraw) this.setTool("marker");
+						};
 					} catch (err) {
 						console.warn("Canvas Kit: couldn't hook ink editing", err);
 					}
@@ -2834,7 +2855,7 @@ class CanvasToolbar {
 				// (not permanently on every blank card).
 				const selected = el.hasClass("is-selected") || el.hasClass("is-focused");
 				const emptyCard = data.type === "text" && !txt.trim();
-				if (emptyCard && selected) this.mountCardActions(node, el);
+				if (this.canDraw && emptyCard && selected) this.mountCardActions(node, el);
 				else this.unmountCardActions(el);
 			}
 		}
@@ -2945,7 +2966,9 @@ class CanvasToolbar {
 	destroy() {
 		this.overlay?.destroy();
 		this.overlay = null;
-		this.view.containerEl.removeEventListener("keydown", this.keyHandler, true);
+		if (this.keyHandler) {
+			this.view.containerEl.removeEventListener("keydown", this.keyHandler, true);
+		}
 		this.selectionObserver?.disconnect();
 		this.selectionObserver = null;
 		if (this.contextmenuHandler) {
@@ -2961,7 +2984,7 @@ class CanvasToolbar {
 		this.undoGestureUnbind = null;
 		this.penCompatUnbind?.();
 		this.penCompatUnbind = null;
-		this.barEl.remove();
+		this.barEl?.remove();
 	}
 }
 
