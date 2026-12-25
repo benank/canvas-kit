@@ -25,9 +25,3 @@ export class Patches {
 	}
 }
 
-/** The object in `obj`'s prototype chain that actually defines `name`. */
-export function ownerOf(obj: object, name: string): object | null {
-	let p: object | null = Object.getPrototypeOf(obj) as object | null;
-	while (p && !Object.prototype.hasOwnProperty.call(p, name)) p = Object.getPrototypeOf(p) as object | null;
-	return p;
-}

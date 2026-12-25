@@ -1,530 +1,4 @@
-/* While a Canvas Kit table is selected, nudge Obsidian's floating node menu up
-   so it clears the column-reorder handles that sit just above the table edge.
-   (`translate` composes with the menu's own inline transform positioning.) */
-.canvas-kit-table-selected .canvas-menu {
-	translate: 0 -30px;
-}
-
-/* Optional (setting): hide Obsidian's bottom add-to-canvas bar. */
-body.canvas-kit-hide-bottom-bar .canvas-card-menu {
-	display: none;
-}
-
-/* ---- main toolbar (always visible, top center) ---- */
-
-.canvas-pencil-bar {
-	position: absolute;
-	top: 16px;
-	left: 50%;
-	transform: translateX(-50%);
-	z-index: 110;
-	display: flex;
-	align-items: center;
-	gap: 4px; /* between tool groups; alternating radii add the rhythm */
-	cursor: default; /* restore normal pointer over the bar, not the tool cursor */
-}
-
-/* Alternating corner radii along the bar: 3px, 11px, 3px, 11px, … */
-.canvas-pencil-bar .canvas-pencil-group:nth-child(odd) {
-	border-radius: 3px;
-}
-
-.canvas-pencil-bar .canvas-pencil-group:nth-child(even) {
-	border-radius: 11px;
-}
-
-/* Islands: rounded cards holding each tool group / sub-bar segment.
-   An opaque --background-primary base sits under the subtle tint so ink drawn
-   on the canvas beneath can't show through the toolbar. */
-.canvas-pencil-group,
-.canvas-pencil-island {
-	background-color: var(--background-primary);
-	background-image: linear-gradient(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.05));
-	border-radius: 5px;
-}
-
-.theme-dark .canvas-pencil-group,
-.theme-dark .canvas-pencil-island {
-	background-image: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08));
-}
-
-.canvas-pencil-group {
-	display: flex;
-	align-items: center;
-	padding: 8px;
-}
-
-.canvas-pencil-tool {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 28px;
-	height: 28px;
-	border-radius: 3px;
-	cursor: pointer;
-	color: var(--text-normal);
-}
-
-.canvas-pencil-tool svg {
-	width: 22px;
-	height: 22px;
-}
-
-.canvas-pencil-tool:hover {
-	background: var(--background-modifier-hover);
-	color: var(--text-normal);
-}
-
-.canvas-pencil-tool.is-active {
-	background: var(--interactive-accent);
-	color: var(--text-on-accent);
-}
-
-/* ---- marker sub toolbar: [modes] | [size] | [colors or tape patterns] ---- */
-
-.canvas-pencil-subbar {
-	animation: canvas-pencil-subbar-in 0.16s cubic-bezier(0.15, 1.25, 0.3, 1);
-	position: absolute;
-	top: 64px;
-	left: 50%;
-	transform: translateX(-50%);
-	z-index: 110;
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	cursor: default; /* restore normal pointer over the sub-bar, not the tool cursor */
-}
-
-.canvas-pencil-section.canvas-pencil-island {
-	padding: 5px 8px;
-	min-height: 26px;
-}
-
-.canvas-pencil-section {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-}
-
-/* eraser active: size + style sections greyed out */
-.canvas-pencil-section.is-disabled {
-	opacity: 0.35;
-	pointer-events: none;
-}
-
-.canvas-pencil-divider {
-	width: 1px;
-	height: 22px;
-	background: var(--background-modifier-border);
-}
-
-.canvas-pencil-mode {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 28px;
-	height: 28px;
-	border-radius: var(--radius-s);
-	cursor: pointer;
-	color: var(--text-muted);
-}
-
-.canvas-pencil-mode:hover {
-	background: var(--background-modifier-hover);
-	color: var(--text-normal);
-}
-
-.canvas-pencil-mode.is-active {
-	background: var(--interactive-accent);
-	color: var(--text-on-accent);
-}
-
-/* color presets + tape pattern swatches */
-
-.canvas-pencil-swatches {
-	gap: 8px;
-}
-
-.canvas-pencil-swatch {
-	width: 12px;
-	height: 12px;
-	border-radius: 50%;
-	cursor: pointer;
-	box-sizing: border-box;
-}
-
-
-.canvas-pencil-swatch.is-active {
-	outline: 1.4px solid currentColor; /* ring in the swatch's own color */
-	outline-offset: 2px;
-}
-
-/* tape patterns need to be large enough to read the pattern */
-.canvas-pencil-tape-swatch {
-	width: 22px;
-	height: 22px;
-	border-radius: 5px;
-}
-
-.canvas-pencil-tape-swatch.is-active {
-	outline-color: var(--text-normal);
-}
-
-.canvas-pencil-wheel.is-active,
-.canvas-pencil-tape-custom.is-active {
-	outline: 1.4px solid var(--text-normal);
-	outline-offset: 2px;
-}
-
-/* color wheel (custom color) */
-
-.canvas-pencil-wheel {
-	position: relative;
-	width: 12px;
-	height: 12px;
-	border-radius: 50%;
-	cursor: pointer;
-	background: conic-gradient(
-		#e03e3e, #f08c28, #f5c731, #5bb98c, #4f9ddb, #7d5bd6, #e03e3e
-	);
-}
-
-.canvas-pencil-wheel input[type="color"] {
-	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	opacity: 0;
-	cursor: pointer;
-	padding: 0;
-	border: none;
-	touch-action: manipulation; /* no double-tap zoom delay on the picker */
-}
-
-/* custom tape image slot ("+" or the user's image) */
-
-.canvas-pencil-tape-custom {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 22px;
-	height: 22px;
-	border-radius: 5px;
-	cursor: pointer;
-	border: 1px solid var(--background-modifier-border);
-	box-sizing: border-box;
-	color: var(--text-muted);
-	background-size: cover;
-	background-position: center;
-}
-
-.canvas-pencil-tape-custom:hover {
-	color: var(--text-normal);
-	background-color: var(--background-modifier-hover);
-}
-
-.canvas-pencil-tape-custom svg {
-	width: 12px;
-	height: 12px;
-}
-
-/* size popup */
-
-.canvas-pencil-size-popup {
-	position: absolute;
-	transform: translateX(-50%);
-	z-index: 120;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	padding: 8px 12px;
-	cursor: default;
-	background: var(--background-primary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--radius-l);
-	box-shadow: var(--shadow-s);
-}
-
-.canvas-pencil-size-popup input[type="range"] {
-	width: 120px;
-}
-
-.canvas-pencil-size-preview {
-	border-radius: 50%;
-	background: var(--text-normal);
-	flex-shrink: 0;
-}
-
-/* ---- empty-card actions: [+] new note / embed existing, top-left of a blank card ---- */
-
-/* Let the affordance sit just OUTSIDE the card without being clipped. The class
-   is toggled in JS (mountCardActions) to avoid :has selector invalidation cost. */
-body .canvas-node.canvas-pencil-has-actions {
-	overflow: visible;
-}
-
-.canvas-pencil-card-actions {
-	position: absolute;
-	top: 0;
-	right: calc(100% + 8px); /* just outside the card's LEFT edge */
-	left: auto;
-	z-index: 115;
-	display: flex;
-	flex-direction: column; /* stacked vertically */
-	gap: 4px;
-	padding: 4px;
-	cursor: default;
-	background: var(--background-primary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--radius-m);
-	box-shadow: var(--shadow-s);
-}
-
-.canvas-pencil-card-action {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 36px;
-	height: 36px;
-	border-radius: var(--radius-s);
-	cursor: pointer;
-	color: var(--text-muted);
-}
-
-.canvas-pencil-card-action:hover {
-	background: var(--background-modifier-hover);
-	color: var(--text-normal);
-}
-
-.canvas-pencil-card-action svg {
-	width: 24px;
-	height: 24px;
-}
-
-/* ---- inline note picker, anchored to a card ---- */
-
-.canvas-pencil-card-search {
-	position: absolute;
-	z-index: 125;
-	width: 260px;
-	max-width: 60vw;
-	padding: 8px;
-	cursor: default;
-	background: var(--background-primary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--radius-l);
-	box-shadow: var(--shadow-l);
-}
-
-.canvas-pencil-card-search input {
-	width: 100%;
-	margin-bottom: 6px;
-}
-
-.canvas-pencil-card-search-list {
-	display: flex;
-	flex-direction: column;
-	max-height: 240px;
-	overflow-y: auto;
-}
-
-.canvas-pencil-card-search-item {
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-	padding: 5px 8px;
-	border-radius: var(--radius-s);
-	cursor: pointer;
-}
-
-.canvas-pencil-card-search-item:hover {
-	background: var(--background-modifier-hover);
-}
-
-.canvas-pencil-card-search-name {
-	color: var(--text-normal);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.canvas-pencil-card-search-path {
-	margin-left: auto;
-	font-size: var(--font-smaller);
-	color: var(--text-faint);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.canvas-pencil-card-search-empty {
-	padding: 8px;
-	color: var(--text-muted);
-	text-align: center;
-}
-
-/* ---- image picker (previewable search + upload) ---- */
-
-.canvas-pencil-image-picker {
-	width: 320px;
-	max-width: 80vw;
-}
-
-.canvas-pencil-image-top {
-	display: flex;
-	gap: 6px;
-	margin-bottom: 8px;
-}
-
-.canvas-pencil-image-top input {
-	flex: 1;
-	min-width: 0;
-}
-
-.canvas-pencil-image-upload {
-	flex-shrink: 0;
-	cursor: pointer;
-}
-
-.canvas-pencil-image-grid {
-	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	gap: 6px;
-	max-height: 300px;
-	overflow-y: auto;
-}
-
-.canvas-pencil-image-cell {
-	position: relative;
-	aspect-ratio: 1;
-	border-radius: var(--radius-s);
-	overflow: hidden;
-	cursor: pointer;
-	background: var(--background-secondary);
-	border: 1px solid var(--background-modifier-border);
-}
-
-.canvas-pencil-image-cell:hover {
-	border-color: var(--interactive-accent);
-}
-
-.canvas-pencil-image-cell img {
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	display: block;
-}
-
-/* ---- tool overlays ---- */
-
-.canvas-pencil-overlay {
-	position: absolute;
-	inset: 0;
-	/* Above the .canvas element (z auto) but BELOW Obsidian's canvas controls
-	   (z-index 5, --layer-cover), so undo/redo & zoom stay visible + clickable
-	   while a tool is active. */
-	z-index: 4;
-	touch-action: none;
-	outline: none;
-}
-
-.canvas-pencil-overlay-marker canvas {
-	position: absolute;
-	inset: 0;
-	cursor: inherit; /* show the tool-icon cursor set on the canvas wrapper */
-}
-
-/* live tape preview while dragging (real pattern, not a color block) */
-
-.canvas-pencil-tape-preview {
-	position: absolute;
-	pointer-events: none;
-	z-index: 101;
-}
-
-.canvas-pencil-tape-preview svg {
-	display: block;
-	width: 100%;
-	height: 100%;
-}
-
-.canvas-pencil-overlay-marker.is-erasing canvas {
-	cursor: inherit;
-}
-
-.canvas-pencil-overlay-place {
-	cursor: inherit;
-}
-
-/* ---- inline text editor (Excalidraw-style transparent textarea) ---- */
-
-.canvas-pencil-text-editor {
-	position: absolute;
-	margin: 0;
-	border: none;
-	outline: none;
-	background: transparent;
-	box-shadow: none;
-	border-radius: 0;
-	resize: none;
-	overflow: hidden;
-	white-space: pre;
-	box-sizing: content-box;
-	min-width: 4px;
-	z-index: 130;
-	-webkit-font-smoothing: antialiased;
-}
-
-.canvas-pencil-text-editor:focus {
-	outline: none;
-	box-shadow: none;
-}
-
-.canvas-pencil-size-label {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 22px;
-	padding: 0 2px;
-	font-size: 12px;
-	color: var(--text-muted);
-	user-select: none;
-}
-
-.canvas-pencil-hint {
-	position: absolute;
-	padding: 2px 8px;
-	background: var(--background-primary);
-	border: 1px solid var(--background-modifier-border);
-	border-radius: var(--radius-s);
-	box-shadow: var(--shadow-s);
-	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
-	pointer-events: none;
-	white-space: nowrap;
-}
-
-.canvas-pencil-overlay-section {
-	cursor: inherit;
-}
-
-.canvas-pencil-marquee {
-	position: absolute;
-	border: 2px dashed var(--interactive-accent);
-	background: hsla(var(--interactive-accent-hsl), 0.08);
-	border-radius: var(--radius-s);
-	pointer-events: none;
-}
-
-/* table marquee: live row/column grid preview (cell size set from JS) */
-.canvas-pencil-marquee-table {
-	background-image:
-		linear-gradient(hsla(var(--interactive-accent-hsl), 0.6) 1px, transparent 1px),
-		linear-gradient(90deg, hsla(var(--interactive-accent-hsl), 0.6) 1px, transparent 1px);
-}
-
 /* ---- ink nodes: frameless, no padding, svg fills the node ---- */
-
 body .canvas-node.canvas-pencil-ink .canvas-node-container {
 	border: none;
 	background: transparent;
@@ -569,7 +43,6 @@ body .canvas-node.canvas-pencil-ink .canvas-node-content svg {
 /* ---- borderless text / table nodes (no frame, no background, no padding) ----
    The `body` prefix out-specifies Obsidian's own editing-state styles —
    text must never look like a card, even while typing. */
-
 body .canvas-node.canvas-pencil-plain .canvas-node-container {
 	border: none;
 	background: transparent;
@@ -597,7 +70,6 @@ body .canvas-node.canvas-pencil-plain .canvas-node-content .cm-line {
 }
 
 /* ---- point text: rendered markdown that hugs its glyphs ---- */
-
 /* Font size is driven by --cp-text-size (set on the node element so resizing
    scales the text uniformly). */
 body .canvas-node.canvas-pencil-text {
@@ -644,22 +116,27 @@ body .canvas-node.canvas-pencil-text .markdown-preview-view h1 {
 	font-size: calc(var(--cp-text-size) * 2);
 	font-weight: 700;
 }
+
 body .canvas-node.canvas-pencil-text .markdown-preview-view h2 {
 	font-size: calc(var(--cp-text-size) * 1.6);
 	font-weight: 700;
 }
+
 body .canvas-node.canvas-pencil-text .markdown-preview-view h3 {
 	font-size: calc(var(--cp-text-size) * 1.35);
 	font-weight: 700;
 }
+
 body .canvas-node.canvas-pencil-text .markdown-preview-view h4 {
 	font-size: calc(var(--cp-text-size) * 1.15);
 	font-weight: 700;
 }
+
 body .canvas-node.canvas-pencil-text .markdown-preview-view h5 {
 	font-size: var(--cp-text-size);
 	font-weight: 700;
 }
+
 body .canvas-node.canvas-pencil-text .markdown-preview-view h6 {
 	font-size: calc(var(--cp-text-size) * 0.9);
 	font-weight: 700;
@@ -672,22 +149,27 @@ body .canvas-node.canvas-pencil-text .markdown-preview-view ol {
 	padding-left: 1.6em;
 	list-style-position: outside;
 }
+
 body .canvas-node.canvas-pencil-text .markdown-preview-view ul {
 	list-style-type: disc;
 }
+
 body .canvas-node.canvas-pencil-text .markdown-preview-view ol {
 	list-style-type: decimal;
 }
+
 /* A small gap so the bullet/number never touches the first glyph. */
 body .canvas-node.canvas-pencil-text .markdown-preview-view li {
 	padding-left: 0.25em;
 }
+
 /* Checkboxes: drop the duplicate disc marker on task items and give the
    checkbox right-margin back (the strip-spacing rule zeroed it → it overlapped
    the text). */
 body .canvas-node.canvas-pencil-text .markdown-preview-view .task-list-item {
 	list-style: none;
 }
+
 body .canvas-node.canvas-pencil-text .markdown-preview-view .task-list-item-checkbox {
 	margin: 0 0.45em 0 0;
 	vertical-align: middle;
@@ -747,7 +229,6 @@ body .canvas-node.canvas-pencil-text.is-selected .canvas-node-container {
 }
 
 /* ---- interactive table widget ---- */
-
 /* Unclip the node so the +/reorder pills outside its edges stay visible. */
 body .canvas-node.canvas-pencil-table .canvas-node-container,
 body .canvas-node.canvas-pencil-table .canvas-node-content {
@@ -799,7 +280,6 @@ body .canvas-node.canvas-pencil-table.is-focused .canvas-node-container {
 }
 
 /* "+" pills on the right and bottom edges (visible on hover/selection) */
-
 .cp-table-add {
 	position: absolute;
 	display: flex;
@@ -834,11 +314,9 @@ body .canvas-node.canvas-pencil-table.is-focused .canvas-node-container {
 }
 
 /* reorder handles: pills on the top (columns) and left (rows) edges */
-
 /* reorder handles: tiny pills centered on the same axis line as the insert
    dots (12px out from the table edge); hover becomes a square grip with a
    pair of parallel lines, FigJam-style */
-
 .cp-table-handle {
 	position: absolute;
 	background: hsla(var(--interactive-accent-hsl), 0.55);
@@ -907,7 +385,6 @@ body .canvas-node.canvas-pencil-table.is-focused .canvas-node-container {
 }
 
 /* grip lines, oriented along the drag axis */
-
 .cp-table-handle::before,
 .cp-table-handle::after {
 	content: "";
@@ -956,7 +433,6 @@ body .canvas-node.canvas-pencil-table.is-focused .canvas-node-container {
 }
 
 /* cell-resize dividers: invisible hit strips over the grid lines */
-
 .cp-table-divider {
 	position: absolute;
 	z-index: 2;
@@ -980,7 +456,6 @@ body .canvas-node.canvas-pencil-table.is-focused .canvas-node-container {
 }
 
 /* reorder drag: original greys out, a ghost copy follows the pointer */
-
 .cp-table tr.cp-drag-src td,
 .cp-table td.cp-drag-src {
 	background: var(--background-modifier-hover);
@@ -1003,7 +478,6 @@ body .canvas-node.canvas-pencil-table.is-focused .canvas-node-container {
 }
 
 /* insert dots on internal borderlines: circle that grows into a ⊕ on hover */
-
 .cp-insert {
 	position: absolute;
 	z-index: 4;
@@ -1042,7 +516,6 @@ body .canvas-node.canvas-pencil-table.is-focused .canvas-node-container {
 }
 
 /* highlighted borderline showing where the insert will land */
-
 .cp-insert-line {
 	position: absolute;
 	z-index: 3;
@@ -1052,7 +525,6 @@ body .canvas-node.canvas-pencil-table.is-focused .canvas-node-container {
 }
 
 /* while a cell is being edited, only the cell shows selection — not the node */
-
 body .canvas-node.canvas-pencil-table.cp-cell-editing .canvas-node-container {
 	outline: none;
 }
@@ -1061,383 +533,22 @@ body .canvas-node.canvas-pencil-table.cp-cell-editing .canvas-node-container {
 .cp-table-handle.is-dragging {
 	opacity: 1;
 }
-/* Belt-and-suspenders: keep Obsidian's canvas controls (undo/redo, zoom) above
-   any Canvas Kit surface even if a theme re-layers them. */
-body .canvas-wrapper .canvas-controls {
-	z-index: 120;
-}
-
-/* ---- freehand lasso preview ---- */
-
-.canvas-pencil-lasso {
-	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	pointer-events: none;
-}
-
-.canvas-pencil-lasso polyline {
-	fill: hsla(var(--interactive-accent-hsl), 0.08);
-	stroke: var(--interactive-accent);
-	stroke-width: 1.5;
-	stroke-dasharray: 5 4;
-	stroke-linejoin: round;
-}
 
 /* ---- highlighter blends with what's underneath (real highlighter look) ---- */
-
 /* The .canvas-pencil-highlight-ink class is applied pre-paint by the node
    mutation observer (scheduleRefresh runs in the same microtask), so no
    :has content-matching is needed. */
-body .canvas-node.canvas-pencil-highlight-ink,
-.canvas-pencil-overlay-marker.is-highlight canvas {
+body .canvas-node.canvas-pencil-highlight-ink {
 	mix-blend-mode: multiply;
 }
 
 /* Dark theme: multiply over a dark backdrop goes near-black — screen instead,
    which keeps light text readable through the stroke. */
-.theme-dark .canvas-node.canvas-pencil-highlight-ink,
-.theme-dark .canvas-pencil-overlay-marker.is-highlight canvas {
+.theme-dark .canvas-node.canvas-pencil-highlight-ink {
 	mix-blend-mode: screen;
 }
 
-/* ---- inline stroke-size slider in the draw sub-bar ---- */
-
-.canvas-pencil-size-inline {
-	gap: 6px;
-}
-
-/* Preset bars island: 6 evenly spaced pills with a REAL slider on top.
-   The track is invisible; the thumb is the white chip from the design. */
-.canvas-pencil-size-slider {
-	position: relative;
-	width: 156px;
-	height: 26px;
-}
-
-.canvas-pencil-size-tick {
-	position: absolute;
-	top: 5px; /* 26px island − 5px top/bottom padding = 16px marks */
-	width: 4px;
-	height: 16px;
-	border-radius: 2px;
-	transform: translateX(-50%);
-	background: rgba(0, 0, 0, 0.4);
-	pointer-events: none;
-}
-
-.theme-dark .canvas-pencil-size-tick {
-	background: rgba(255, 255, 255, 0.45);
-}
-
-.canvas-pencil-size-tick {
-	z-index: 2; /* above the chip thumb so the accent stays saturated */
-}
-
-.canvas-pencil-size-tick.is-active {
-	background: var(--interactive-accent);
-}
-
-.canvas-pencil-size-slider input[type="range"] {
-	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	margin: 0;
-	z-index: 1;
-	background: transparent;
-	background-color: transparent;
-	cursor: pointer;
-}
-
-.canvas-pencil-size-slider input[type="range"]::-webkit-slider-runnable-track {
-	background: transparent;
-	border: none;
-}
-
-/* native thumb stays for dragging but is invisible — the chip div below is
-   the visual thumb. It's much WIDER than the chip (40px) so the touch/drag
-   target is easy to grab on tablet even though the visible chip is slim. */
-.canvas-pencil-size-slider input[type="range"]::-webkit-slider-thumb {
-	-webkit-appearance: none;
-	appearance: none;
-	width: 40px;
-	height: 26px;
-	background: transparent;
-	background-color: transparent;
-	border: none;
-	box-shadow: none;
-	opacity: 0; /* fully invisible — the .canvas-pencil-size-chip div is the visual thumb */
-}
-
-.canvas-pencil-size-chip {
-	position: absolute;
-	top: 50%;
-	width: 13px;
-	height: 22px;
-	transform: translate(-50%, -50%);
-	border-radius: 2.6px;
-	background: rgba(255, 255, 255, 0.8);
-	pointer-events: none;
-	z-index: 1;
-}
-
-.theme-dark .canvas-pencil-size-chip {
-	background: rgba(255, 255, 255, 0.22);
-}
-
-/* Brush preview island */
-.canvas-pencil-size-previewbox {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 33px;
-	height: 28px;
-	border-radius: 11px;
-}
-
-/* ---- lucide (stroked) icons keep the desktop stroke weight — mobile bumps
-   --icon-stroke for touch, which reads too thick at toolbar zoom ---- */
-
-.canvas-pencil-bar .canvas-pencil-tool svg,
-.canvas-pencil-subbar .canvas-pencil-mode svg {
-	stroke-width: 1.75px;
-}
-
-/* ---- canvas search (bottom-right) ---- */
-
-.canvas-kit-search-btn {
-	position: absolute;
-	right: 18px;
-	bottom: 18px;
-	z-index: 115;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 33px; /* square — same as its height / the expanded bar */
-	height: 33px;
-	border-radius: 8px; /* rounded square */
-	cursor: pointer;
-	color: var(--text-on-accent);
-	background: var(--interactive-accent);
-	border: none;
-}
-
-.canvas-kit-search-btn:hover {
-	background: var(--interactive-accent-hover);
-}
-
-.canvas-kit-search-panel {
-	position: absolute;
-	right: 18px;
-	bottom: 18px;
-	z-index: 125;
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 6px;
-	max-width: 92vw;
-}
-
-/* open choreography: Done morphs from the corner button; the rest slides in.
-   Very front-loaded with a pinch of overshoot (second value > 1 swings just
-   past the resting point before settling). */
-.canvas-kit-search-done {
-	transition: transform 0.16s cubic-bezier(0.15, 1.25, 0.3, 1);
-}
-
-.canvas-kit-search-navgroup,
-.canvas-kit-search-field,
-.canvas-kit-search-toggle {
-	transition:
-		opacity 0.1s ease-out 0.02s,
-		transform 0.16s cubic-bezier(0.15, 1.25, 0.3, 1);
-}
-
-.canvas-kit-search-btn.is-hidden {
-	display: none;
-}
-
-.canvas-kit-search-row {
-	display: flex;
-	align-items: stretch;
-	gap: 6px;
-}
-
-/* chevron pair share one card (radius 5, height 33 — per design) */
-.canvas-kit-search-navgroup {
-	display: flex;
-	align-items: center;
-	flex-shrink: 0;
-	padding: 0 4px;
-	height: 33px;
-	border-radius: 5px;
-	background: rgba(0, 0, 0, 0.05);
-}
-
-.theme-dark .canvas-kit-search-navgroup {
-	background: rgba(255, 255, 255, 0.08);
-}
-
-.canvas-kit-search-nav {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 28px;
-	height: 33px;
-	flex-shrink: 0;
-	border-radius: var(--radius-s);
-	cursor: pointer;
-	color: var(--text-muted);
-}
-
-.canvas-kit-search-nav:hover {
-	color: var(--text-normal);
-}
-
-/* the field: full pill, icon + input + count (per design — roomy) */
-.canvas-kit-search-field {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	padding: 0 18px;
-	height: 33px;
-	border-radius: 999px;
-	background: rgba(0, 0, 0, 0.05);
-}
-
-.theme-dark .canvas-kit-search-field {
-	background: rgba(255, 255, 255, 0.08);
-}
-
-.canvas-kit-search-field-icon {
-	display: flex;
-	align-items: center;
-	color: var(--text-muted);
-	--icon-size: 16px;
-}
-
-.canvas-kit-search-field input[type="text"] {
-	flex: 1;
-	width: 240px;
-	min-width: 0;
-	border: none;
-	background: transparent;
-	box-shadow: none;
-	padding: 0;
-}
-
-.canvas-kit-search-field input[type="text"]:focus {
-	border: none;
-	box-shadow: none;
-	outline: none;
-}
-
-.canvas-kit-search-toggle {
-	display: flex;
-	align-items: center;
-	gap: 5px;
-	flex-shrink: 0;
-	cursor: pointer;
-	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
-	white-space: nowrap;
-	padding-left: 2px;
-}
-
-.canvas-kit-search-count {
-	flex-shrink: 0;
-	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
-	white-space: nowrap;
-}
-
-.canvas-kit-search-count:empty {
-	display: none;
-}
-
-.canvas-kit-search-status {
-	flex-shrink: 0;
-	font-size: var(--font-ui-smaller);
-	color: var(--text-faint);
-	white-space: nowrap;
-}
-
-.canvas-kit-search-status:empty {
-	display: none;
-}
-
-/* Freeform-style spotlight: dim everything except the hits. */
-
-.canvas-kit-search-dim .canvas-node:not(.canvas-kit-search-hit) {
-	opacity: 0.18;
-	transition: opacity 0.15s ease;
-}
-
-.canvas-kit-search-dim .canvas-node.canvas-kit-search-hit {
-	opacity: 1;
-	transition: opacity 0.15s ease;
-}
-
-.canvas-kit-search-dim .canvas-node.canvas-kit-search-current .canvas-node-container {
-	box-shadow:
-		0 0 0 3px var(--interactive-accent),
-		0 0 24px hsla(var(--interactive-accent-hsl), 0.55);
-	border-radius: var(--radius-m);
-}
-
-/* Accent background comes from Obsidian's own mod-cta class. Text color:
-   Obsidian buttons paint color: var(--text-color) — overriding the VARIABLE
-   needs no specificity at all, the built-in rule does the painting. */
-.canvas-kit-search-panel button.canvas-kit-search-done {
-	flex-shrink: 0;
-	padding: 0 14px;
-	height: 33px;
-	font-size: var(--font-ui-small);
-	cursor: pointer;
-	border-radius: 5px;
-	box-shadow: none;
-	border: none;
-	--text-color: #ffffff;
-}
-
-.canvas-kit-search-panel button.canvas-kit-search-done:hover {
-	background-color: var(--interactive-accent-hover);
-	box-shadow: none;
-}
-
-/* sub-bars drop in from the toolbar with the same snappy overshoot as search */
-@keyframes canvas-pencil-subbar-in {
-	from {
-		opacity: 0;
-		transform: translateX(-50%) translateY(-10px);
-	}
-	to {
-		opacity: 1;
-		transform: translateX(-50%) translateY(0);
-	}
-}
-
-/* tool button jump on click — same snappy overshoot family */
-.canvas-pencil-tool.is-jump {
-	animation: canvas-pencil-tool-jump 0.2s cubic-bezier(0.15, 1.25, 0.3, 1);
-}
-
-@keyframes canvas-pencil-tool-jump {
-	0% {
-		transform: translateY(0);
-	}
-	35% {
-		transform: translateY(-3px);
-	}
-	100% {
-		transform: translateY(0);
-	}
-}
-
 /* ---- Pencil and palm test (settings) ---- */
-
 .ck-test-modal {
 	width: min(900px, 94vw);
 }
@@ -1490,7 +601,6 @@ body .canvas-node.canvas-pencil-highlight-ink,
 /* ---- drawings: one vector layer per frame ----
    The node has no card look and lets everything through; picking.ts selects it
    by the ink itself. Only a selected drawing takes input, over its inked area. */
-
 .canvas-node.ck-drawing,
 .canvas-node.ck-drawing .canvas-node-content-blocker {
 	pointer-events: none;
@@ -1534,7 +644,7 @@ body .canvas-node.ck-drawing .canvas-node-content {
 	stroke-opacity: 0.4;
 }
 
-/* A colour picked from Obsidian's own menu recolours the whole drawing. */
+/* Set by a device without this plugin. Here, picking a colour changes the strokes. */
 .canvas-node.ck-drawing.is-themed .ck-line {
 	stroke: var(--canvas-color);
 }
@@ -1560,4 +670,328 @@ body .canvas-node.ck-drawing .canvas-node-content {
 	vector-effect: non-scaling-stroke;
 	pointer-events: all;
 	cursor: grab;
+}
+
+/* ---- iPad: drawing tools ---- */
+
+.ck-ipad .canvas-card-menu {
+	display: none;
+}
+
+.ck-live {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	z-index: 1;
+	pointer-events: none;
+	color: var(--text-normal);
+}
+
+/* The page itself is a stacking context, so this stays under the bars and menus. */
+.ck-editor .canvas-controls,
+.ck-editor .canvas-menu-container {
+	z-index: var(--layer-cover);
+}
+
+.ck-editor {
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+
+.ck-editor[data-ck-tool]:not([data-ck-tool="select"]) {
+	cursor: crosshair;
+}
+
+/* Same place and look as Obsidian's add-card bar. */
+.ck-bar,
+.ck-pop,
+.ck-search {
+	position: absolute;
+	z-index: var(--layer-cover);
+	display: flex;
+	background-color: var(--background-primary);
+	border-radius: var(--radius-m);
+	border: 1px solid var(--background-modifier-border);
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.07);
+	touch-action: none;
+}
+
+.theme-dark :is(.ck-bar, .ck-pop, .ck-search) {
+	background-color: var(--background-secondary);
+}
+
+.ck-bar {
+	bottom: var(--size-4-4);
+	left: 50%;
+	transform: translateX(-50%);
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	transition: opacity 120ms ease-out;
+}
+
+/* Out of the way of the hand while drawing. */
+.ck-inking .ck-bar {
+	opacity: 0.35;
+}
+
+.ck-inking :is(.ck-bar, .ck-pop, .canvas-controls, .canvas-menu) {
+	pointer-events: none;
+}
+
+.mod-toolbar-open .ck-bar,
+.mod-readonly .ck-bar {
+	display: none;
+}
+
+.ck-bar .ck-bar-button {
+	position: relative;
+	width: 34px;
+	height: 34px;
+	padding: 0;
+	color: var(--text-muted);
+	border-radius: var(--radius-s);
+	--icon-size: 19px;
+	--icon-stroke: 1.75px;
+}
+
+.ck-bar .ck-bar-button.is-active {
+	color: var(--text-on-accent);
+	background-color: var(--interactive-accent);
+}
+
+/* The colour a brush will draw with. */
+.ck-bar-tint {
+	position: absolute;
+	left: 9px;
+	right: 9px;
+	bottom: 3px;
+	height: 2px;
+	border-radius: 1px;
+	background-color: var(--ck-tint);
+}
+
+.is-active > .ck-bar-tint {
+	box-shadow: 0 0 0 1px var(--interactive-accent), 0 0 0 1.5px var(--text-on-accent);
+}
+
+.ck-bar-split {
+	width: 1px;
+	height: 18px;
+	margin: 0 3px;
+	background-color: var(--background-modifier-border);
+}
+
+.ck-pop {
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px;
+	max-width: calc(100% - 16px);
+	transform: translateX(-50%);
+}
+
+/* Outranks Obsidian's padded, filled buttons. */
+.ck-editor .ck-pop button,
+.ck-editor .ck-lasso-menu button.ck-swatch {
+	height: auto;
+	min-width: 0;
+	padding: 0;
+	background: none;
+	border: none;
+	box-shadow: none;
+}
+
+.ck-pop-row {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+}
+
+.ck-editor :is(.ck-pop, .ck-lasso-menu) .ck-swatch.ck-swatch {
+	position: relative;
+	flex: none;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	border: 4px solid transparent;
+	background: var(--ck-tint) padding-box;
+	box-shadow: inset 0 0 0 1px var(--background-modifier-border);
+}
+
+.ck-editor :is(.ck-pop, .ck-lasso-menu) .ck-swatch.ck-swatch.is-active {
+	box-shadow: inset 0 0 0 1px var(--background-modifier-border), 0 0 0 2px var(--interactive-accent);
+	border-width: 3px;
+}
+
+.ck-editor :is(.ck-pop, .ck-lasso-menu) .ck-swatch-wheel.ck-swatch-wheel {
+	background: conic-gradient(
+		var(--color-red), var(--color-yellow), var(--color-green), var(--color-blue), var(--color-purple), var(--color-red)
+	) padding-box;
+	overflow: hidden;
+}
+
+.ck-swatch-wheel input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	opacity: 0;
+}
+
+.ck-editor .ck-pop button.ck-size {
+	display: grid;
+	place-items: center;
+	width: 34px;
+	height: 30px;
+	border-radius: var(--radius-s);
+}
+
+.ck-size span {
+	border-radius: 50%;
+	background-color: var(--text-muted);
+}
+
+.ck-editor .ck-pop button:is(.ck-size, .ck-ratio, .ck-chip).is-active {
+	background-color: var(--background-modifier-active-hover);
+}
+
+.ck-size.is-active span {
+	background-color: var(--interactive-accent);
+}
+
+.ck-editor .ck-pop button.ck-chip {
+	padding: 6px 10px;
+	font-size: var(--font-ui-small);
+	border-radius: var(--radius-s);
+}
+
+.ck-pop.ck-pop-ratios {
+	flex-flow: row wrap;
+	justify-content: center;
+	gap: 2px;
+}
+
+.ck-editor .ck-pop button.ck-ratio {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 5px;
+	width: 52px;
+	height: 52px;
+	padding: 0 0 5px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	border-radius: var(--radius-s);
+}
+
+.ck-ratio-shape {
+	flex: none;
+	border: 1.5px solid currentColor;
+	border-radius: 2px;
+}
+
+.ck-ratio-custom {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border: none;
+}
+
+.ck-ratio.is-active {
+	color: var(--text-accent);
+}
+
+.ck-pop.ck-pop-actions {
+	gap: 0;
+	padding: 4px;
+}
+
+.ck-editor .ck-pop button.ck-action {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 8px;
+	padding: 8px 14px 8px 8px;
+	font-size: var(--font-ui-small);
+	color: var(--text-normal);
+	border-radius: var(--radius-s);
+}
+
+.ck-action span:first-child {
+	display: flex;
+	color: var(--text-muted);
+}
+
+.ck-lasso-menu {
+	position: absolute;
+	z-index: var(--layer-cover);
+	transform: translateX(-50%);
+}
+
+/* Upwards, clear of the strokes being coloured. */
+.ck-lasso-menu .canvas-submenu {
+	top: auto;
+	bottom: calc(100% + 5px);
+}
+
+/* ---- typing on the canvas ---- */
+
+textarea.ck-text-editor {
+	position: absolute;
+	z-index: var(--layer-cover);
+	min-height: 0;
+	padding: 0;
+	margin: 0;
+	border: none;
+	outline: none;
+	box-shadow: none;
+	background: none;
+	resize: none;
+	overflow: hidden;
+	white-space: pre;
+	font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+	line-height: 1.2;
+	color: var(--text-normal);
+	caret-color: var(--color-accent);
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* ---- search ---- */
+
+.ck-search {
+	top: var(--size-4-2);
+	left: 50%;
+	transform: translateX(-50%);
+	align-items: center;
+	gap: 2px;
+	padding: 4px;
+}
+
+.ck-search input[type="search"] {
+	width: 220px;
+	border: none;
+	background: none;
+	box-shadow: none;
+}
+
+.ck-search-count {
+	min-width: 48px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	text-align: end;
+	padding-inline-end: 4px;
+}
+
+.ck-searching .canvas-node:not(.ck-match) {
+	opacity: 0.25;
+}
+
+.ck-searching .ck-match-current {
+	outline: calc(3px * var(--zoom-multiplier)) solid var(--color-accent);
+	outline-offset: 2px;
 }

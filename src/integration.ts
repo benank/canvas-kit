@@ -4,19 +4,22 @@ import {
 	membersOf, reconcile, renderDrawing, zIndexOf,
 } from "./drawing";
 import { nextShotName, ratioValue, SHOT_NAME } from "./frames";
+import { recolor } from "./recolor";
 import { Patches } from "./patch";
+import { isPlainText } from "./text";
 import { patchZoomHelpers, patchZoomLimits } from "./zoom";
 
 type ContentNode = CanvasNodeLike & {
 	updateBreakpoint: (showContent: boolean) => void;
 	setText: (text: string) => void;
 	render: () => void;
+	isEditable: () => boolean;
+	setColor: (color: string, preview?: boolean) => void;
 };
 
 type CanvasInternals = CanvasLike & {
 	markDirty: (node: CanvasNodeLike) => void;
 	hitTestNode: (p: { x: number; y: number }, padding?: number) => CanvasNodeLike | null;
-	handleDragToSelect: (e: PointerEvent, extend: boolean, before: Set<CanvasNodeLike>) => DragHandlers;
 	getSelectionData: (selection?: Set<CanvasNodeLike>) => CanvasData;
 	cloneData: (data: CanvasData, offset?: { x: number; y: number }) => CanvasData;
 	nodeInteractionLayer?: { setTarget: (node: CanvasNodeLike | null) => void };
@@ -28,6 +31,12 @@ const NO_MARKDOWN = { set() {}, load() {}, unload() {} };
 const rectOf = (n: Rect): Rect => ({ x: n.x, y: n.y, width: n.width, height: n.height });
 const isFramedDrawing = (n: CanvasNodeLike | null | undefined) => !!n && isDrawing(n) && !!frameOf(n);
 
+export interface IntegrationHooks {
+	editText(node: CanvasNodeLike): void;
+	/** Obsidian has just built the menu for the current selection. */
+	selectionMenu(canvas: CanvasLike, menuEl: HTMLElement): void;
+}
+
 /**
  * Hooks into Obsidian's canvas classes. The classes aren't exported, so each is
  * patched through the first instance that turns up, and restored on unload.
@@ -35,6 +44,8 @@ const isFramedDrawing = (n: CanvasNodeLike | null | undefined) => !!n && isDrawi
 export class CanvasIntegration {
 	private patches = new Patches();
 	private patched = new Set<object>();
+
+	constructor(private hooks: IntegrationHooks) {}
 
 	attach(canvas: CanvasLike) {
 		const proto = Object.getPrototypeOf(canvas) as CanvasLike;
@@ -105,7 +116,7 @@ export class CanvasIntegration {
 			return marquee ? found.filter((n) => !isDrawing(n) || inkTouches(n, box)) : found;
 		});
 		patches.wrap(proto, "handleDragToSelect", (original) => function (this: CanvasInternals, e, extend, before) {
-			const drag = original.call(this, e, extend, before);
+			const drag = original!.call(this, e, extend, before);
 			const move = drag.move;
 			return {
 				...drag,
@@ -146,6 +157,8 @@ export class CanvasIntegration {
 			original!.call(this);
 		});
 
+		if (canvas.menu) this.patchMenuClass(canvas.menu);
+
 		// Corner handles for a frame's drawing would sit on the frame's corners.
 		const layer = canvas.nodeInteractionLayer;
 		if (layer) {
@@ -154,6 +167,19 @@ export class CanvasIntegration {
 				original.call(this as typeof layer, isFramedDrawing(node) ? null : node);
 			});
 		}
+	}
+
+	private patchMenuClass(menu: NonNullable<CanvasLike["menu"]>) {
+		const proto = Object.getPrototypeOf(menu) as typeof menu;
+		if (!this.isNew(proto)) return;
+		const { hooks } = this;
+		this.patches.wrap(proto, "render", (original) => function (this: typeof menu, rebuild) {
+			original.call(this, rebuild);
+			if (!rebuild || !this.menuEl.childElementCount) return;
+			const before = this.menuEl.childElementCount;
+			hooks.selectionMenu(this.canvas, this.menuEl);
+			if (this.menuEl.childElementCount !== before) original.call(this, false); // centre it again
+		});
 	}
 
 	private patchNodeClass(node: CanvasNodeLike) {
@@ -166,10 +192,16 @@ export class CanvasIntegration {
 
 	private patchTextNodeClass(proto: ContentNode) {
 		const { patches } = this;
+		this.patchEditing(proto);
+		// Colouring a drawing changes its strokes, so later ones can differ.
+		patches.wrap(proto, "setColor", (original) => function (this: ContentNode, color, preview) {
+			if (isDrawing(this)) recolor(this, color);
+			else original.call(this, color, preview);
+		});
 		// Zoomed out past 0.3x, Obsidian swaps text nodes for a grey icon. Keep
 		// drawings and captions, or a storyboard overview would show nothing.
 		patches.wrap(proto, "updateBreakpoint", (original) => function (this: ContentNode, show) {
-			const keep = isDrawing(this) || isInkNode(this) || this.unknownData?.pencilType === "text";
+			const keep = isDrawing(this) || isInkNode(this) || isPlainText(this);
 			original.call(this, show || keep);
 		});
 		patches.wrap(proto, "render", (original) => function (this: ContentNode) {
@@ -182,6 +214,21 @@ export class CanvasIntegration {
 			const changed = this.text !== text;
 			original.call(this, text);
 			if (changed && isDrawing(this)) (this.canvas as CanvasInternals).markDirty(this);
+		});
+	}
+
+	/** Never open the source of a drawing or a table in the text editor. */
+	private patchEditing(proto: ContentNode) {
+		const { patches, hooks } = this;
+		const noSource = (node: CanvasNodeLike) =>
+			isDrawing(node) || isInkNode(node) || node.unknownData?.pencilType === "table";
+		patches.wrap(proto, "isEditable", (original) => function (this: ContentNode) {
+			return !noSource(this) && original.call(this);
+		});
+		patches.wrap(proto, "startEditing", (original) => function (this: ContentNode, ...args) {
+			if (noSource(this)) return;
+			if (isPlainText(this)) hooks.editText(this);
+			else original!.apply(this, args);
 		});
 	}
 

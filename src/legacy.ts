@@ -1,15 +1,26 @@
 import { CanvasNodeLike } from "./canvas";
 
-/** Showing what Canvas Kit 0.x saved: one-stroke ink, tape, text and tables. */
+/** Showing the ink and tape that Canvas Kit 0.x saved, one stroke per node. */
+
+/** Every element ink and washi tape were ever saved with. */
+const SHAPES = new Set(["svg", "g", "path", "rect", "defs", "pattern", "clippath", "image"]);
 
 /**
  * Mount a self-authored SVG string into an element as parsed DOM nodes.
  * Parsed as image/svg+xml, so any markup is data — scripts never execute — and
  * the element keeps the correct SVG namespace. Returns false on a parse error.
  */
-export function setSvg(el: HTMLElement, svg: string): boolean {
+function setSvg(el: HTMLElement, svg: string): boolean {
 	const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
 	if (!root || root.tagName.toLowerCase() !== "svg") return false;
+	// A shared canvas file is someone else's markup: keep the shapes only.
+	for (const node of [root, ...Array.from(root.querySelectorAll("*"))]) {
+		if (!SHAPES.has(node.tagName.toLowerCase())) { node.remove(); continue; }
+		for (const a of Array.from(node.attributes)) {
+			const link = /href$/i.test(a.name) && !/^data:image\/(png|jpe?g|webp|gif)/i.test(a.value);
+			if (link || /^on/i.test(a.name)) node.removeAttribute(a.name);
+		}
+	}
 	el.empty();
 	el.appendChild(el.ownerDocument.importNode(root, true));
 	return true;
@@ -19,7 +30,6 @@ export function setSvg(el: HTMLElement, svg: string): boolean {
  *  The frameless chrome (no border/background/padding, overflow visible) lives in
  *  CSS on `.canvas-pencil-ink`; selection box-shadow is left alone. */
 export function enforceInkVisual(el: HTMLElement, text: string) {
-	if (/<\s*script/i.test(text)) return;
 	const content = el.querySelector<HTMLElement>(".canvas-node-content");
 	if (!content) return;
 	// Obsidian's markdown renderer may render the svg itself, but buried in
@@ -30,22 +40,9 @@ export function enforceInkVisual(el: HTMLElement, text: string) {
 	if (!isBareSvg) setSvg(content, text);
 }
 
-export function blockDblClick(el: HTMLElement) {
-	if (el.dataset.cpNoDbl) return;
-	el.dataset.cpNoDbl = "1";
-	el.addEventListener(
-		"dblclick",
-		(e) => {
-			e.preventDefault();
-			e.stopImmediatePropagation();
-		},
-		true
-	);
-}
-
-export function pencilKind(node: CanvasNodeLike): string | undefined {
-	const fromData = node.getData?.()?.pencilType;
-	if (typeof fromData === "string") return fromData;
-	const fromUnknown = node.unknownData?.pencilType;
-	return typeof fromUnknown === "string" ? fromUnknown : undefined;
+/** Resizing keeps a stroke's proportions. */
+export function lockInkAspect(node: CanvasNodeLike, text: string) {
+	const box = text.match(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/);
+	const ratio = Number(box?.[1]) / Number(box?.[2]);
+	if (ratio > 0 && isFinite(ratio)) node.aspectRatio = ratio;
 }
