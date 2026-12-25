@@ -11,6 +11,7 @@ import {
 } from "obsidian";
 import { getStroke } from "perfect-freehand";
 import { BUILD } from "build-stamp";
+import { InputTestModal } from "./diagnostics";
 import { isIPad } from "./platform";
 import { watchForNewBuild } from "./updater";
 
@@ -753,6 +754,14 @@ export default class CanvasPencilPlugin extends Plugin {
 				return true;
 			},
 		});
+
+		if (isIPad()) {
+			this.addCommand({
+				id: "input-test",
+				name: "Pencil and palm test",
+				callback: () => new InputTestModal(this.app, this.manifest.dir!).open(),
+			});
+		}
 
 		this.registerEvent(this.app.workspace.on("layout-change", () => this.attachToolbars()));
 		this.registerEvent(
@@ -5588,6 +5597,21 @@ class CanvasPencilSettingTab extends PluginSettingTab {
 		containerEl.empty();
 
 		new Setting(containerEl).setName("Build").setDesc(BUILD);
+
+		if (!isIPad()) {
+			containerEl.createEl("p", {
+				cls: "setting-item-description",
+				text: "Drawing tools are available on iPad. On this device, drawings and frames are shown and can be selected.",
+			});
+			return;
+		}
+
+		new Setting(containerEl)
+			.setName("Pencil and palm test")
+			.setDesc("Records what this iPad reports for your Pencil, palm and keyboard, to tune palm rejection.")
+			.addButton((b) =>
+				b.setButtonText("Start test").onClick(() => new InputTestModal(this.app, this.plugin.manifest.dir!).open())
+			);
 
 		new Setting(containerEl)
 			.setName("Default marker color")

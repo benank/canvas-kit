@@ -1435,3 +1435,54 @@ body .canvas-node.canvas-pencil-highlight-ink,
 		transform: translateY(0);
 	}
 }
+
+/* ---- Pencil and palm test (settings) ---- */
+
+.ck-test-modal {
+	width: min(900px, 94vw);
+}
+
+.ck-test-steps {
+	margin: 0 0 var(--size-4-3);
+	padding-inline-start: var(--size-4-6);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.ck-test-pad {
+	position: relative;
+	height: 46vh;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background: var(--background-primary);
+	color: var(--text-normal);
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	overflow: hidden;
+}
+
+.ck-test-pad canvas {
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+.ck-test-status {
+	margin: var(--size-4-2) 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-variant-numeric: tabular-nums;
+}
+
+.ck-test-names {
+	display: flex;
+	gap: var(--size-4-3);
+}
+
+.ck-test-label {
+	min-width: 120px;
+	padding: var(--size-4-1) var(--size-4-2);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+}
