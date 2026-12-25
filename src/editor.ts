@@ -199,7 +199,7 @@ export class Editor implements ToolContext, InputHost {
 		menuButton(el, "lucide-trash-2", "Delete", () => tool.remove());
 		menuButton(el, "lucide-files", "Duplicate", () => tool.duplicate());
 		if (!tool.hasStrokes) return;
-		menuButton(el, "lucide-palette", "Colour", (button) => {
+		menuButton(el, "lucide-palette", "Color", (button) => {
 			const open = el.querySelector(".canvas-submenu");
 			button.toggleClass("is-active", !open);
 			if (open) return open.remove();
@@ -243,5 +243,6 @@ class RatioModal extends Modal {
 				});
 			})
 			.addButton((b) => b.setButtonText("Use").setCta().onClick(submit));
+		input.inputEl.focus(); // still inside the tap, so the keyboard comes up
 	}
 }

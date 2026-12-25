@@ -151,7 +151,7 @@ export class Bar {
 			el.toggleClass("is-active", current !== undefined && c === current);
 			el.addEventListener("click", () => pick(c));
 		}
-		const wheel = parent.createEl("label", { cls: "ck-swatch ck-swatch-wheel", attr: { "aria-label": "Other colour" } });
+		const wheel = parent.createEl("label", { cls: "ck-swatch ck-swatch-wheel", attr: { "aria-label": "Other color" } });
 		const input = wheel.createEl("input", { type: "color" });
 		input.value = (known ? settings.customColor : current) ?? "#4a90d9";
 		input.addEventListener("change", () => {
