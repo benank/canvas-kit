@@ -141,7 +141,7 @@ export class TextEditor {
 			});
 		};
 		place();
-		const unwatch = this.watchKeyboard(win, el);
+		const unwatch = keepAboveKeyboard(canvas, el);
 
 		this.finish = () => {
 			this.finish = null;
@@ -162,29 +162,6 @@ export class TextEditor {
 		el.setSelectionRange(el.value.length, el.value.length);
 	}
 
-	/** iPadOS scrolls the whole app to reveal a field behind the keyboard. Pin
-	 *  the app in place and move the page under the keyboard's edge instead. */
-	private watchKeyboard(win: Window, el: HTMLElement): () => void {
-		const view = win.visualViewport;
-		if (!view) return () => {};
-		const { canvas } = this;
-		const adjust = () => {
-			pinApp(canvas.wrapperEl);
-			const bottom = view.offsetTop + view.height - 24;
-			const box = el.getBoundingClientRect();
-			if (box.bottom > bottom) canvas.panBy?.(0, (box.bottom - bottom) / (canvas.scale || 1));
-		};
-		view.addEventListener("resize", adjust);
-		view.addEventListener("scroll", adjust);
-		win.addEventListener("scroll", adjust, true);
-		return () => {
-			view.removeEventListener("resize", adjust);
-			view.removeEventListener("scroll", adjust);
-			win.removeEventListener("scroll", adjust, true);
-			unscrollApp(canvas.wrapperEl);
-		};
-	}
-
 	/** Fit the box to the text as really laid out: bold and headings are wider
 	 *  than measured. Only done where the text was just edited, never on load,
 	 *  or devices with different fonts would keep rewriting each other's file. */
@@ -202,6 +179,43 @@ export class TextEditor {
 			(this.canvas as { overrideHistory?: () => void }).overrideHistory?.();
 		}, 120);
 	}
+}
+
+/**
+ * Keep a field that is being typed in above the on-screen keyboard. iPadOS scrolls
+ * the whole app to do that; pin the app in place and move the canvas instead.
+ * Returns a function that stops watching.
+ */
+export function keepAboveKeyboard(canvas: CanvasLike, el: HTMLElement): () => void {
+	const doc = el.ownerDocument;
+	const win = doc.defaultView ?? window;
+	const view = win.visualViewport;
+	const abort = new AbortController();
+	const { signal } = abort;
+	let keyboard = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--keyboard-height")) || 0;
+	const adjust = () => {
+		pinApp(canvas.wrapperEl);
+		// In Obsidian the keyboard covers the page without resizing the viewport.
+		const visible = Math.min(view ? view.offsetTop + view.height : Infinity, win.innerHeight - keyboard);
+		const below = el.getBoundingClientRect().bottom - (visible - 24);
+		if (below > 0) canvas.panBy?.(0, below / (canvas.scale || 1));
+	};
+	for (const type of ["keyboardWillShow", "keyboardDidShow", "keyboardWillHide"]) {
+		win.addEventListener(type, (e) => {
+			const { keyboardHeight = 0 } = e as Event & { keyboardHeight?: number };
+			keyboard = type === "keyboardWillHide" ? 0 : keyboardHeight;
+			adjust();
+		}, { signal });
+	}
+	view?.addEventListener("resize", adjust, { signal });
+	view?.addEventListener("scroll", adjust, { signal });
+	win.addEventListener("scroll", adjust, { capture: true, signal });
+	el.addEventListener("input", () => win.requestAnimationFrame(adjust), { signal });
+	if (keyboard) win.requestAnimationFrame(adjust);
+	return () => {
+		abort.abort();
+		unscrollApp(canvas.wrapperEl);
+	};
 }
 
 function pinApp(from: HTMLElement) {

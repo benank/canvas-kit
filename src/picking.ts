@@ -1,5 +1,6 @@
 import { CanvasLike, CanvasNodeLike } from "./canvas";
 import { frameAt, inkAt, isDrawing, isGroup, zIndexOf } from "./drawing";
+import { keepAboveKeyboard } from "./text";
 
 const OWN_CLICK =
 	".canvas-menu, .canvas-controls, .canvas-card-menu, .canvas-node-resizer, .canvas-node-connection-point, .ck-bar, .ck-pop, .ck-search, .ck-text-editor, .cp-table-root, .canvas-edges";
@@ -33,7 +34,11 @@ export function bindPicking(canvas: CanvasLike, opts: { renameOnTap: boolean }):
 			e.stopPropagation();
 			canvas.selectOnly?.(node!);
 			// Inside the tap's own event, or iPadOS won't bring up the keyboard.
+			const label = target.closest<HTMLElement>(".canvas-group-label")!;
+			const unwatch = keepAboveKeyboard(canvas, label);
+			label.addEventListener("blur", unwatch, { once: true });
 			node!.focusLabel?.();
+			if (!label.matches(":focus")) unwatch();
 			return;
 		}
 
