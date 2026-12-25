@@ -2,14 +2,14 @@ import { setIcon } from "obsidian";
 import type { Editor } from "./editor";
 import { ratioValue, RATIOS } from "./frames";
 import { Brush } from "./ink";
-import { BRUSH_SIZES, HIGHLIGHT_COLORS, INK_COLORS } from "./settings";
+import { BRUSH_SIZES, BrushSettings, HIGHLIGHT_COLORS, INK_COLORS } from "./settings";
 
 export type ToolId = "select" | "lasso" | Brush | "eraser" | "frame" | "text";
-/** Buttons that open choices without becoming the active tool. */
-type ActionId = "image" | "card";
-type ButtonId = ToolId | ActionId;
+/** Buttons that do something, or open choices, without becoming the active tool. */
+type ActionId = "image" | "card" | "done";
+export type ButtonId = ToolId | ActionId;
 
-interface ButtonDef {
+export interface ButtonDef {
 	id: ButtonId;
 	icon: string;
 	label: string;
@@ -33,16 +33,32 @@ export const BUTTONS: ButtonDef[] = [
 
 const isBrush = (id: ButtonId): id is Brush => id === "pen" || id === "pencil" || id === "highlighter";
 
+/** What a bar needs from whatever it draws on. */
+export interface BarHost {
+	/** The view the bar floats over. */
+	barEl: HTMLElement;
+	buttons: ButtonDef[];
+	sizes: Record<Brush | "eraser", number[]>;
+	toolId: ToolId;
+	brushes: Record<Brush, BrushSettings>;
+	eraser: { size: number; whole: boolean };
+	colors: { customColor: string | null };
+	setTool(id: ToolId): void;
+	saveSettings(): void;
+	/** For the `done` button. */
+	finish?(): void;
+}
+
 /** The slim tool bar, sitting where Obsidian has its own add-card bar. */
-export class Bar {
+export class Bar<H extends BarHost = BarHost> {
 	private el: HTMLElement;
 	private pop: HTMLElement | null = null;
 	private popFor: ButtonId | null = null;
 	private buttons = new Map<ButtonId, HTMLElement>();
 
-	constructor(private editor: Editor) {
-		this.el = editor.canvas.wrapperEl.createDiv({ cls: "ck-bar", attr: { role: "toolbar", "aria-label": "Drawing tools" } });
-		for (const def of BUTTONS) {
+	constructor(protected host: H) {
+		this.el = host.barEl.createDiv({ cls: "ck-bar", attr: { role: "toolbar", "aria-label": "Drawing tools" } });
+		for (const def of host.buttons) {
 			if (def.split) this.el.createDiv({ cls: "ck-bar-split" });
 			const button = this.el.createEl("button", { cls: "clickable-icon ck-bar-button", attr: { "aria-label": def.label } });
 			setIcon(button, def.icon);
@@ -61,23 +77,24 @@ export class Bar {
 	/** Pressing the active tool again shows or hides its options. */
 	press(id: ButtonId) {
 		const wasOpen = this.popFor === id;
+		if (id === "done") return this.host.finish?.();
 		if (id === "image" || id === "card") {
 			this.closeOptions();
 			if (!wasOpen) this.openOptions(id);
 			return;
 		}
-		const wasActive = this.editor.toolId === id;
+		const wasActive = this.host.toolId === id;
 		this.closeOptions();
-		this.editor.setTool(id);
+		this.host.setTool(id);
 		if (!(wasActive && wasOpen)) this.openOptions(id);
 	}
 
 	update() {
-		const { settings, toolId } = this.editor;
+		const { brushes, toolId } = this.host;
 		for (const [id, button] of this.buttons) {
 			button.toggleClass("is-active", id === toolId);
 			button.setAttr("aria-pressed", String(id === toolId));
-			if (isBrush(id)) button.style.setProperty("--ck-tint", settings.brushes[id].color ?? "var(--text-normal)");
+			if (isBrush(id)) button.style.setProperty("--ck-tint", brushes[id].color ?? "var(--text-normal)");
 		}
 	}
 
@@ -87,20 +104,18 @@ export class Bar {
 		this.popFor = null;
 	}
 
+	/** Fill the popover of a button that only some bars have. */
+	protected moreOptions(_pop: HTMLElement, _id: ButtonId): boolean {
+		return false;
+	}
+
 	private openOptions(id: ButtonId) {
 		const pop = createDiv({ cls: "ck-pop" });
 		if (isBrush(id)) this.brushOptions(pop, id);
 		else if (id === "eraser") this.eraserOptions(pop);
-		else if (id === "frame") this.frameOptions(pop);
-		else if (id === "image") {
-			this.action(pop, "lucide-images", "Photos or files", () => this.editor.importImages());
-			this.action(pop, "lucide-file-image", "From vault", () => this.editor.addFromVault("media"));
-		} else if (id === "card") {
-			this.action(pop, "lucide-sticky-note", "New card", () => this.editor.addCard());
-			this.action(pop, "lucide-file-text", "Note from vault", () => this.editor.addFromVault("note"));
-		} else return;
+		else if (!this.moreOptions(pop, id)) return;
 
-		const wrap = this.editor.canvas.wrapperEl;
+		const wrap = this.host.barEl;
 		wrap.append(pop);
 		this.pop = pop;
 		this.popFor = id;
@@ -124,9 +139,9 @@ export class Bar {
 	}
 
 	private brushOptions(pop: HTMLElement, id: Brush) {
-		const brush = this.editor.settings.brushes[id];
+		const brush = this.host.brushes[id];
 		const colors = pop.createDiv({ cls: "ck-pop-row" });
-		this.swatches(colors, id === "highlighter" ? HIGHLIGHT_COLORS : INK_COLORS, brush.color, (c) => {
+		swatches(colors, this.host.colors, id === "highlighter" ? HIGHLIGHT_COLORS : INK_COLORS, brush.color, (c) => {
 			brush.color = c;
 			this.changed();
 		});
@@ -136,33 +151,9 @@ export class Bar {
 		});
 	}
 
-	/** Also used by the lasso's menu. */
-	swatches(
-		parent: HTMLElement, colors: (string | null)[], current: string | null | undefined, pick: (c: string | null) => void
-	) {
-		const { settings } = this.editor;
-		const known = colors.includes(current ?? null);
-		const all = settings.customColor && !colors.includes(settings.customColor) ? [...colors, settings.customColor] : colors;
-		for (const c of all) {
-			const el = parent.createEl("button", {
-				cls: "ck-swatch", attr: { "aria-label": c ?? "Automatic (black or white)" },
-			});
-			el.style.setProperty("--ck-tint", c ?? "var(--text-normal)");
-			el.toggleClass("is-active", current !== undefined && c === current);
-			el.addEventListener("click", () => pick(c));
-		}
-		const wheel = parent.createEl("label", { cls: "ck-swatch ck-swatch-wheel", attr: { "aria-label": "Other color" } });
-		const input = wheel.createEl("input", { type: "color" });
-		input.value = (known ? settings.customColor : current) ?? "#4a90d9";
-		input.addEventListener("change", () => {
-			settings.customColor = input.value;
-			pick(input.value);
-		});
-	}
-
 	private sizes(pop: HTMLElement, id: Brush | "eraser", current: number, pick: (size: number) => void) {
 		const row = pop.createDiv({ cls: "ck-pop-row" });
-		const all = BRUSH_SIZES[id];
+		const all = this.host.sizes[id];
 		all.forEach((size, i) => {
 			const el = row.createEl("button", { cls: "ck-size", attr: { "aria-label": `Size ${i + 1} of ${all.length}` } });
 			el.createSpan().setCssStyles({ width: `${4 + i * 4}px`, height: `${4 + i * 4}px` });
@@ -172,7 +163,7 @@ export class Bar {
 	}
 
 	private eraserOptions(pop: HTMLElement) {
-		const { eraser } = this.editor.settings;
+		const { eraser } = this.host;
 		this.sizes(pop, "eraser", eraser.size, (size) => {
 			eraser.size = size;
 			this.changed();
@@ -186,8 +177,46 @@ export class Bar {
 		}
 	}
 
+	protected changed() {
+		this.host.saveSettings();
+		this.refresh();
+	}
+
+	private chip(parent: HTMLElement, text: string, active: boolean, pick: () => void) {
+		const el = parent.createEl("button", { cls: "ck-chip", text });
+		el.toggleClass("is-active", active);
+		el.addEventListener("click", pick);
+	}
+
+	protected action(pop: HTMLElement, icon: string, text: string, run: () => void) {
+		pop.addClass("ck-pop-actions");
+		const el = pop.createEl("button", { cls: "ck-action" });
+		setIcon(el.createSpan(), icon);
+		el.createSpan({ text });
+		el.addEventListener("click", () => {
+			this.closeOptions();
+			run();
+		});
+	}
+}
+
+/** The bar on a canvas, which also adds frames, pictures and cards. */
+export class CanvasBar extends Bar<Editor> {
+	protected moreOptions(pop: HTMLElement, id: ButtonId): boolean {
+		if (id === "frame") {
+			this.frameOptions(pop);
+		} else if (id === "image") {
+			this.action(pop, "lucide-images", "Photos or files", () => this.host.importImages());
+			this.action(pop, "lucide-file-image", "From vault", () => this.host.addFromVault("media"));
+		} else if (id === "card") {
+			this.action(pop, "lucide-sticky-note", "New card", () => this.host.addCard());
+			this.action(pop, "lucide-file-text", "Note from vault", () => this.host.addFromVault("note"));
+		} else return false;
+		return true;
+	}
+
 	private frameOptions(pop: HTMLElement) {
-		const { settings } = this.editor;
+		const { settings } = this.host;
 		pop.addClass("ck-pop-ratios");
 		for (const id of [...RATIOS.map((r) => r.id), ...settings.customRatios]) {
 			const el = pop.createEl("button", { cls: "ck-ratio", attr: { "aria-label": `Frame ${id}` } });
@@ -202,33 +231,36 @@ export class Bar {
 		const custom = pop.createEl("button", { cls: "ck-ratio", attr: { "aria-label": "Custom ratio" } });
 		setIcon(custom.createSpan({ cls: "ck-ratio-shape ck-ratio-custom" }), "lucide-plus");
 		custom.createSpan({ text: "Custom" });
-		custom.addEventListener("click", () => this.editor.askRatio((id) => this.setRatio(id)));
+		custom.addEventListener("click", () => this.host.askRatio((id) => this.setRatio(id)));
 	}
 
 	private setRatio(id: string) {
-		this.editor.settings.frameRatio = id;
+		this.host.settings.frameRatio = id;
 		this.changed();
 	}
+}
 
-	private changed() {
-		this.editor.saveSettings();
-		this.refresh();
-	}
-
-	private chip(parent: HTMLElement, text: string, active: boolean, pick: () => void) {
-		const el = parent.createEl("button", { cls: "ck-chip", text });
-		el.toggleClass("is-active", active);
-		el.addEventListener("click", pick);
-	}
-
-	private action(pop: HTMLElement, icon: string, text: string, run: () => void) {
-		pop.addClass("ck-pop-actions");
-		const el = pop.createEl("button", { cls: "ck-action" });
-		setIcon(el.createSpan(), icon);
-		el.createSpan({ text });
-		el.addEventListener("click", () => {
-			this.closeOptions();
-			run();
+/** A row of colours to pick from, ending in a colour wheel. `current` undefined = none marked. */
+export function swatches(
+	parent: HTMLElement, custom: { customColor: string | null }, colors: (string | null)[],
+	current: string | null | undefined, pick: (c: string | null) => void
+) {
+	const known = colors.includes(current ?? null);
+	const { customColor } = custom;
+	const all = customColor && !colors.includes(customColor) ? [...colors, customColor] : colors;
+	for (const c of all) {
+		const el = parent.createEl("button", {
+			cls: "ck-swatch", attr: { "aria-label": c ?? "Automatic (black or white)" },
 		});
+		el.style.setProperty("--ck-tint", c ?? "var(--text-normal)");
+		el.toggleClass("is-active", current !== undefined && c === current);
+		el.addEventListener("click", () => pick(c));
 	}
+	const wheel = parent.createEl("label", { cls: "ck-swatch ck-swatch-wheel", attr: { "aria-label": "Other color" } });
+	const input = wheel.createEl("input", { type: "color" });
+	input.value = (known ? customColor : current) ?? "#4a90d9";
+	input.addEventListener("change", () => {
+		custom.customColor = input.value;
+		pick(input.value);
+	});
 }

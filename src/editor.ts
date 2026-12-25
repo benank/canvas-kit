@@ -1,5 +1,5 @@
 import { App, Menu, Modal, Setting, setIcon, TFile } from "obsidian";
-import { Bar, BUTTONS, ToolId } from "./bar";
+import { BarHost, BUTTONS, CanvasBar, swatches, ToolId } from "./bar";
 import { CanvasLike, CanvasViewLike } from "./canvas";
 import { frameData, FrameNode, isGroup } from "./drawing";
 import { RATIOS, ratioValue } from "./frames";
@@ -8,7 +8,7 @@ import { importImages } from "./images";
 import { InputController, InputHost, Tool } from "./input";
 import { LiveLayer } from "./live";
 import { CanvasSearch } from "./search";
-import { CanvasKitSettings, INK_COLORS } from "./settings";
+import { BRUSH_SIZES, CanvasKitSettings, INK_COLORS } from "./settings";
 import { TextEditor } from "./text";
 import { ToolContext } from "./tools/context";
 import { EraserTool } from "./tools/eraser";
@@ -24,11 +24,13 @@ export interface EditorHost {
 }
 
 /** The drawing side of one open canvas. Only made on iPad. */
-export class Editor implements ToolContext, InputHost {
+export class Editor implements ToolContext, InputHost, BarHost {
+	readonly buttons = BUTTONS;
+	readonly sizes = BRUSH_SIZES;
 	readonly canvas: CanvasLike;
 	readonly live: LiveLayer;
 	toolId: ToolId = "select";
-	private bar: Bar;
+	private bar: CanvasBar;
 	private input: InputController;
 	private search: CanvasSearch;
 	private tools: Record<Exclude<ToolId, "select">, Tool>;
@@ -37,7 +39,15 @@ export class Editor implements ToolContext, InputHost {
 
 	constructor(private host: EditorHost, private view: CanvasViewLike, private text: TextEditor) {
 		this.canvas = view.canvas!;
-		this.live = new LiveLayer(this.canvas);
+		const { canvas } = this;
+		this.live = new LiveLayer({
+			wrapperEl: canvas.wrapperEl,
+			scale: () => canvas.scale || 1,
+			origin: () => {
+				const { canvasRect, x = 0, y = 0, scale = 1 } = canvas;
+				return { x: canvasRect!.cx - x * scale, y: canvasRect!.cy - y * scale };
+			},
+		});
 		this.lasso = new LassoTool(this, (tool, el) => this.lassoMenu(tool, el));
 		this.tools = {
 			pen: new InkTool(this, "pen"),
@@ -49,7 +59,7 @@ export class Editor implements ToolContext, InputHost {
 			text: new TextTool(this, text),
 		};
 		this.input = new InputController(this);
-		this.bar = new Bar(this);
+		this.bar = new CanvasBar(this);
 		this.search = new CanvasSearch(this.canvas);
 		this.canvas.wrapperEl.addClass("ck-editor");
 		view.containerEl.addEventListener("keydown", (e) => this.onKey(e), { capture: true, signal: this.abort.signal });
@@ -71,6 +81,22 @@ export class Editor implements ToolContext, InputHost {
 
 	saveSettings() {
 		this.host.saveSettings();
+	}
+
+	get barEl() {
+		return this.canvas.wrapperEl;
+	}
+
+	get brushes() {
+		return this.settings.brushes;
+	}
+
+	get eraser() {
+		return this.settings.eraser;
+	}
+
+	get colors() {
+		return this.settings;
 	}
 
 	// ---------- tools ----------
@@ -204,12 +230,12 @@ export class Editor implements ToolContext, InputHost {
 			button.toggleClass("is-active", !open);
 			if (open) return open.remove();
 			const sub = el.createDiv({ cls: "canvas-submenu ck-pop-row" });
-			this.bar.swatches(sub, INK_COLORS, undefined, (c) => tool.recolor(c));
+			swatches(sub, this.settings, INK_COLORS, undefined, (c) => tool.recolor(c));
 		});
 	}
 }
 
-function menuButton(parent: HTMLElement, icon: string, label: string, run: (el: HTMLElement) => void) {
+export function menuButton(parent: HTMLElement, icon: string, label: string, run: (el: HTMLElement) => void) {
 	const el = parent.createEl("button", { cls: "clickable-icon", attr: { "aria-label": label } });
 	setIcon(el, icon);
 	el.addEventListener("click", () => run(el));

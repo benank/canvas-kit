@@ -54,7 +54,7 @@ export default class CanvasKitPlugin extends Plugin implements EditorHost {
 				},
 			});
 		for (const { id, label } of BUTTONS) {
-			if (id !== "image" && id !== "card") command(`tool-${id}`, `${label} tool`, (b) => b.editor?.setTool(id));
+			if (id !== "image" && id !== "card" && id !== "done") command(`tool-${id}`, `${label} tool`, (b) => b.editor?.setTool(id));
 		}
 		command("renumber-shots", "Renumber shots", (b) => {
 			const n = renumberShots(b.view.canvas!, (label) => SHOT_NAME.test(label));

@@ -4,7 +4,7 @@ import {
 	setStrokes, Space, spaceOf, toCanvasBox,
 } from "../drawing";
 import { beforeChange, commitChange } from "../history";
-import { boundsOf, Stroke, transformStroke, UNITS } from "../ink";
+import { boundsOf, inPolygon, Stroke, transformStroke, UNITS } from "../ink";
 import { Tool } from "../input";
 import { ToolContext } from "./context";
 
@@ -305,14 +305,4 @@ export class LassoTool implements Tool {
 		this.draw();
 		this.openMenu();
 	}
-}
-
-export function inPolygon(x: number, y: number, loop: Point2[]): boolean {
-	let inside = false;
-	for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
-		const a = loop[i];
-		const b = loop[j];
-		if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-	}
-	return inside;
 }

@@ -42,7 +42,7 @@ export interface Drawing {
 
 const xmlCache = new WeakMap<Stroke, string>();
 
-function strokeToXml(s: Stroke): string {
+export function strokeToXml(s: Stroke): string {
 	const cached = xmlCache.get(s);
 	if (cached) return cached;
 	let d = `M${s.pts[0]} ${s.pts[1]}l`;
@@ -99,6 +99,11 @@ function parseStroke(attrs: string): Stroke | null {
 	}
 	if (attr("class") === "s") stroke.shape = attr("d")!.endsWith("z") ? "closed" : "open";
 	return stroke;
+}
+
+/** Every stroke in a piece of SVG written by strokeToXml(). */
+export function parseStrokes(xml: string): Stroke[] {
+	return Array.from(xml.matchAll(/<path ([^>]*)\/>/g), (m) => parseStroke(m[1])).filter((s): s is Stroke => !!s);
 }
 
 /** `previous` strokes that appear unchanged are reused, so undo only redraws what differs. */
@@ -298,6 +303,16 @@ export function distanceToStroke(s: Stroke, x: number, y: number, giveUpBeyond =
 		best = Math.min(best, Math.hypot(x - p[i] - t * dx, y - p[i + 1] - t * dy) - half);
 	}
 	return Math.max(0, best);
+}
+
+export function inPolygon(x: number, y: number, loop: Point2[]): boolean {
+	let inside = false;
+	for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+		const a = loop[i];
+		const b = loop[j];
+		if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+	}
+	return inside;
 }
 
 /** The same stroke after x' = x * scale + dx, y' = y * scale + dy. */

@@ -1,33 +1,20 @@
 import { Point2 } from "../canvas";
+import { StrokeCapture } from "../capture";
 import {
 	convertStroke, createDrawing, drawingData, DrawingNode, drawingIn, frameAt, frameData, FrameNode, frameScale,
 	freeDrawingNear, newSpace, setStrokes, Space, spaceOf,
 } from "../drawing";
-import { brushWidth, Steady } from "../dynamics";
 import { beforeChange, commitChange } from "../history";
-import { Brush, makeStroke, Sample, simplify, Stroke, strokeBounds } from "../ink";
+import { Brush, Stroke, strokeBounds } from "../ink";
 import { Tool } from "../input";
-import { Point, quickShapeFor } from "../quickshape";
 import { ToolContext } from "./context";
-
-/** Hold still this long at the end of a stroke to snap it to a shape. */
-const SNAP_MS = 500;
-const SNAP_WOBBLE = 5; // px
 
 /** Pen, pencil and highlighter. */
 export class InkTool implements Tool {
 	readonly fingers = false;
 	private frame: FrameNode | undefined;
 	private space!: Space;
-	private width = 1;
-	private samples: Sample[] = [];
-	/** The pen's true position, ahead of the steadied line. */
-	private tip: Sample | null = null;
-	private steady!: Steady;
-	private time = 0;
-	private snapTimer = 0;
-	private still: Point2 = { x: 0, y: 0 };
-	private snapped: Stroke | null = null;
+	private capture: StrokeCapture | null = null;
 
 	constructor(private ctx: ToolContext, private brush: Brush) {}
 
@@ -43,42 +30,30 @@ export class InkTool implements Tool {
 		this.frame = frameAt(canvas, at);
 		const drawing = this.frame && drawingIn(this.frame);
 		this.space = drawing ? spaceOf(drawing) : newSpace(this.frame ?? at);
-		this.width = settings.brushes[this.brush].size * this.scaleHere(at) * this.space.k;
-		this.steady = new Steady(settings.steadiness);
-		this.samples = [];
-		this.snapped = null;
-		this.time = e.timeStamp;
-		this.add(e, this.time);
-		this.waitForSnap(e);
+		const { size, color } = settings.brushes[this.brush];
+		this.capture = new StrokeCapture({
+			brush: this.brush, color, width: size * brushScale(this.ctx, at) * this.space.k,
+			space: this.space, scale: canvas.scale || 1, win: this.win,
+			steadiness: settings.steadiness, snapShapes: settings.snapShapes,
+			toPoint: (p) => canvas.posFromEvt!(p), redraw: () => this.draw(),
+		}, e);
 		this.draw();
 	}
 
 	move(e: PointerEvent, all: PointerEvent[]) {
-		if (this.snapped) return;
-		// Spread the samples over the time since the last event. Their own time
-		// stamps aren't dependable: browsers may give them all the same one.
-		const span = Math.max(1, e.timeStamp - this.time);
-		all.forEach((s, i) => this.add(s, this.time + (span * (i + 1)) / all.length));
-		this.time += span;
-		if (Math.hypot(e.clientX - this.still.x, e.clientY - this.still.y) > SNAP_WOBBLE) this.waitForSnap(e);
-		this.draw(e.getPredictedEvents?.() ?? []);
+		if (this.capture?.move(e, all)) this.draw(e.getPredictedEvents?.() ?? []);
 	}
 
-	up(e: PointerEvent) {
-		this.win.clearTimeout(this.snapTimer);
-		if (!this.snapped && this.tip) this.samples.push(this.tip);
-		const stroke = this.snapped ?? this.finished();
-		this.samples = [];
-		this.tip = null;
+	up() {
+		const stroke = this.capture?.end();
+		this.capture = null;
 		if (stroke) this.commit(stroke);
 		else this.ctx.live.clear();
 	}
 
 	cancel() {
-		this.win.clearTimeout(this.snapTimer);
-		this.samples = [];
-		this.tip = null;
-		this.snapped = null;
+		this.capture?.stop();
+		this.capture = null;
 		this.ctx.live.clear();
 	}
 
@@ -87,86 +62,16 @@ export class InkTool implements Tool {
 		live.clear();
 		if (!e) return;
 		const at = canvas.posFromEvt!(e);
-		live.ring(at, (settings.brushes[this.brush].size * this.scaleHere(at)) / 2);
-	}
-
-	private scaleHere(at: Point2): number {
-		return brushScale(this.ctx, at);
-	}
-
-	private add(e: PointerEvent, time: number) {
-		const p = this.ctx.canvas.posFromEvt!(e);
-		const raw = { x: (p.x - this.space.x) * this.space.k, y: (p.y - this.space.y) * this.space.k };
-		const w = brushWidth(this.brush, e);
-		this.tip = { ...raw, w };
-		const s = this.steady.next(raw, time);
-		const last = this.samples[this.samples.length - 1];
-		// Slow strokes report many samples per pixel. Half a pixel is plenty.
-		if (last && Math.hypot(s.x - last.x, s.y - last.y) < this.pixel() / 2) {
-			last.w = Math.max(last.w, w);
-			return;
-		}
-		// Pressure readings jitter more than the line should.
-		this.samples.push({ ...s, w: last ? last.w + (w - last.w) * 0.5 : w });
-	}
-
-	/** One screen pixel in drawing units. */
-	private pixel() {
-		return this.space.k / (this.ctx.canvas.scale || 1);
-	}
-
-	/** Widths are stored as a share of the stroke's widest point. */
-	private build(samples: Sample[], shape?: Stroke["shape"]): Stroke {
-		const { color } = this.ctx.settings.brushes[this.brush];
-		const widest = samples.reduce((m, s) => Math.max(m, s.w), 0.01);
-		return makeStroke(
-			this.brush, color, this.width * widest, samples.map((s) => ({ ...s, w: s.w / widest })), shape
-		);
-	}
-
-	private finished(): Stroke | null {
-		if (!this.samples.length) return null;
-		// Fine enough to stay true when zoomed in far beyond where it was drawn.
-		const tolerance = Math.max(0.5, Math.min(this.pixel() * 0.15, this.width * 0.04));
-		return this.build(simplify(this.samples, tolerance, this.pixel() * 14, this.width));
+		live.ring(at, (settings.brushes[this.brush].size * brushScale(this.ctx, at)) / 2);
 	}
 
 	private draw(predicted: PointerEvent[] = []) {
-		const { live, canvas } = this.ctx;
+		const { live } = this.ctx;
 		live.clear();
-		let stroke = this.snapped;
-		if (!stroke) {
-			const ahead = this.tip ? [this.tip] : [];
-			for (const e of predicted) {
-				const p = canvas.posFromEvt!(e);
-				ahead.push({ x: (p.x - this.space.x) * this.space.k, y: (p.y - this.space.y) * this.space.k, w: this.tip?.w ?? 1 });
-			}
-			stroke = this.build([...this.samples, ...ahead]);
-		}
+		if (!this.capture) return;
 		const { frame } = this;
-		live.strokes([stroke], this.space, frame && frameData(frame).crop !== false ? frame : undefined);
-	}
-
-	// ---------- shapes ----------
-
-	private waitForSnap(e: PointerEvent) {
-		this.still = { x: e.clientX, y: e.clientY };
-		this.win.clearTimeout(this.snapTimer);
-		if (this.ctx.settings.snapShapes) this.snapTimer = this.win.setTimeout(() => this.snap(), SNAP_MS);
-	}
-
-	private snap() {
-		const px = this.pixel(); // quickShapeFor's thresholds are in screen pixels
-		const shape = quickShapeFor(this.samples.map((s): Point => [s.x / px, s.y / px, 0.5]));
-		if (!shape) return;
-		const widths = this.samples.map((s) => s.w).sort((a, b) => a - b);
-		const w = widths[widths.length >> 1];
-		const pts = shape.pts.map(([x, y]) => ({ x: x * px, y: y * px, w }));
-		const round = shape.closed && pts.length === 64; // an ellipse
-		this.snapped = round
-			? this.build([...pts, pts[0]])
-			: this.build(simplify(pts, 1, Infinity, 0), shape.closed ? "closed" : "open");
-		this.draw();
+		const clip = frame && frameData(frame).crop !== false ? frame : undefined;
+		live.strokes([this.capture.current(predicted)], this.space, clip);
 	}
 
 	// ---------- saving ----------
@@ -181,7 +86,7 @@ export class InkTool implements Tool {
 		commitChange(canvas);
 		// A new drawing appears on Obsidian's next frame; keep the preview until then.
 		const clear = (tries: number) => {
-			if (this.samples.length) return; // the next stroke has begun and redraws anyway
+			if (this.capture) return; // the next stroke has begun and redraws anyway
 			if (target.contentEl?.isConnected || !tries) live.clear();
 			else this.win.requestAnimationFrame(() => clear(tries - 1));
 		};
