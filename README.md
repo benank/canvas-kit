@@ -37,6 +37,7 @@ Hold the Pencil still at the end of a stroke to straighten it into a line, recta
 - With a drawing tool out, only the Pencil draws. One finger taps to select and never moves the canvas.
 - Two fingers pan and zoom. Tap with two fingers to undo, three to redo.
 - A resting palm is ignored, and any movement it caused before the Pencil touched down is taken back.
+- If your palm lands well before the Pencil gets near, iPadOS itself can block the Pencil until you lift your hand. On iPads with Pencil hover, the ring under the tip shows that the Pencil is being picked up.
 
 Canvas normally stops zooming in at 2×. This raises the limit to 32×, and ink is vector, so it stays sharp.
 

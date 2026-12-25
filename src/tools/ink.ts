@@ -24,6 +24,7 @@ export class InkTool implements Tool {
 	/** The pen's true position, ahead of the steadied line. */
 	private tip: Sample | null = null;
 	private steady!: Steady;
+	private time = 0;
 	private snapTimer = 0;
 	private still: Point2 = { x: 0, y: 0 };
 	private snapped: Stroke | null = null;
@@ -46,14 +47,19 @@ export class InkTool implements Tool {
 		this.steady = new Steady(settings.steadiness);
 		this.samples = [];
 		this.snapped = null;
-		this.add(e);
+		this.time = e.timeStamp;
+		this.add(e, this.time);
 		this.waitForSnap(e);
 		this.draw();
 	}
 
 	move(e: PointerEvent, all: PointerEvent[]) {
 		if (this.snapped) return;
-		for (const s of all) this.add(s);
+		// Spread the samples over the time since the last event. Their own time
+		// stamps aren't dependable: browsers may give them all the same one.
+		const span = Math.max(1, e.timeStamp - this.time);
+		all.forEach((s, i) => this.add(s, this.time + (span * (i + 1)) / all.length));
+		this.time += span;
 		if (Math.hypot(e.clientX - this.still.x, e.clientY - this.still.y) > SNAP_WOBBLE) this.waitForSnap(e);
 		this.draw(e.getPredictedEvents?.() ?? []);
 	}
@@ -88,12 +94,12 @@ export class InkTool implements Tool {
 		return brushScale(this.ctx, at);
 	}
 
-	private add(e: PointerEvent) {
+	private add(e: PointerEvent, time: number) {
 		const p = this.ctx.canvas.posFromEvt!(e);
 		const raw = { x: (p.x - this.space.x) * this.space.k, y: (p.y - this.space.y) * this.space.k };
 		const w = brushWidth(this.brush, e);
 		this.tip = { ...raw, w };
-		const s = this.steady.next(raw, e.timeStamp);
+		const s = this.steady.next(raw, time);
 		const last = this.samples[this.samples.length - 1];
 		// Slow strokes report many samples per pixel. Half a pixel is plenty.
 		if (last && Math.hypot(s.x - last.x, s.y - last.y) < this.pixel() / 2) {

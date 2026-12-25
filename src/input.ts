@@ -91,7 +91,7 @@ export class InputController {
 	private hold = 0;
 	/** The pointer working the tool. A tool that can be tapped only hears about a
 	 *  press once it has moved, because until then it may be a tap. */
-	private active: { id: number; tool: Tool; pen: boolean; start: PointerEvent; begun: boolean } | null = null;
+	private active: { id: number; tool: Tool; pen: boolean; start: PointerEvent; last: PointerEvent; begun: boolean } | null = null;
 	/** Whether the pointer that lifted last may produce a click. */
 	private lastUp = { mayClick: true, at: 0 };
 
@@ -157,8 +157,10 @@ export class InputController {
 			this.asMouse(e);
 			return;
 		}
-		if (e.button !== 0 || !e.isPrimary || this.canvas.readonly) return;
+		// Not `isPrimary`: with a palm on the glass, the Pencil may count as second.
+		if (e.button !== 0 || this.canvas.readonly) return;
 		this.take(e);
+		if (this.active) this.endTool(this.active.last, true); // its pointerup never came
 		this.host.leaveEditor();
 		this.startTool(e, tool);
 	}
@@ -207,7 +209,7 @@ export class InputController {
 	 * events are replaced with a mouse's.
 	 */
 	private asMouse(e: PointerEvent) {
-		if (!e.isPrimary || (e.target as Element).closest(EDITING)) return;
+		if ((e.target as Element).closest(EDITING)) return;
 		e.stopImmediatePropagation();
 		e.target!.dispatchEvent(
 			new PointerEvent(e.type, {
@@ -223,7 +225,7 @@ export class InputController {
 	// ---------- tools ----------
 
 	private startTool(e: PointerEvent, tool: Tool) {
-		this.active = { id: e.pointerId, tool, pen: e.pointerType !== "touch", start: e, begun: !tool.tap };
+		this.active = { id: e.pointerId, tool, pen: e.pointerType !== "touch", start: e, last: e, begun: !tool.tap };
 		try {
 			this.canvas.wrapperEl.setPointerCapture(e.pointerId);
 		} catch {
@@ -238,6 +240,9 @@ export class InputController {
 
 	private moveTool(e: PointerEvent) {
 		const a = this.active!;
+		// iPadOS sends most Pencil moves twice. Drawn twice, the line would double back.
+		if (sameSpot(e, a.last) && e.pressure === a.last.pressure) return;
+		a.last = e;
 		if (!a.begun) {
 			if (Math.hypot(e.clientX - a.start.clientX, e.clientY - a.start.clientY) <= SLOP) return;
 			a.begun = true;
@@ -245,7 +250,7 @@ export class InputController {
 			a.tool.down(a.start);
 		}
 		const all = e.getCoalescedEvents?.() ?? [];
-		a.tool.move(e, all.length ? all : [e]);
+		a.tool.move(e, all.length && sameSpot(e, all[all.length - 1]) ? all : [...all, e]);
 	}
 
 	private endTool(e: PointerEvent, cancelled: boolean) {
@@ -563,6 +568,8 @@ export class InputController {
 		return false;
 	}
 }
+
+const sameSpot = (a: PointerEvent, b: PointerEvent) => a.clientX === b.clientX && a.clientY === b.clientY;
 
 const isInside = (n: CanvasNodeLike, p: Point2) =>
 	p.x >= n.x! && p.y >= n.y! && p.x <= n.x! + n.width! && p.y <= n.y! + n.height!;

@@ -11,7 +11,7 @@ export const AFTER_PEN_MS = 300;
 export const AFTER_PEN_UI_MS = 150;
 /** A Pencil hovering this recently means the hand is close to the glass. */
 export const HOVER_MS = 250;
-/** Contact diameter in CSS pixels. Fingertips report well under this. */
+/** Contact diameter in CSS pixels. Fingertips report under 45, a resting palm over 80. */
 export const PALM_SIZE = 72;
 
 export class PalmFilter {
