@@ -10,6 +10,8 @@ import {
 	setIcon,
 } from "obsidian";
 import { getStroke } from "perfect-freehand";
+import { BUILD } from "build-stamp";
+import { watchForNewBuild } from "./updater";
 
 // ---------- Settings ----------
 
@@ -755,7 +757,10 @@ export default class CanvasPencilPlugin extends Plugin {
 		this.registerEvent(
 			this.app.workspace.on("active-leaf-change", () => this.attachToolbars())
 		);
-		this.app.workspace.onLayoutReady(() => this.attachToolbars());
+		this.app.workspace.onLayoutReady(() => {
+			this.attachToolbars();
+			watchForNewBuild(this);
+		});
 
 		this.registerInterval(
 			window.setInterval(() => {
@@ -5558,6 +5563,8 @@ class CanvasPencilSettingTab extends PluginSettingTab {
 	display() {
 		const { containerEl } = this;
 		containerEl.empty();
+
+		new Setting(containerEl).setName("Build").setDesc(BUILD);
 
 		new Setting(containerEl)
 			.setName("Default marker color")
