@@ -315,6 +315,10 @@ export function transformStroke(s: Stroke, dx: number, dy: number, scale = 1): S
  */
 export function eraseCircle(s: Stroke, cx: number, cy: number, r: number): Stroke[] | null {
 	if (distanceToStroke(s, cx, cy, r) >= r) return null;
+	// The ends left behind are round and reach half a width past the cut, so cut
+	// that much further back: the gap is then as wide as the eraser.
+	const mean = s.widths ? s.widths.reduce((a, b) => a + b, 0) / s.widths.length / WIDTH_STEPS : 1;
+	r += (s.width * mean) / 2;
 	const p = s.shape === "closed" ? [...s.pts, s.pts[0], s.pts[1]] : s.pts;
 	const widthAt = (i: number) => s.widths?.[i / 2] ?? WIDTH_STEPS;
 	const pieces: { pts: number[]; widths: number[] }[] = [];

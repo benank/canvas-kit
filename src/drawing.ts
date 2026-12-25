@@ -105,6 +105,31 @@ export function setStrokes(node: DrawingNode, strokes: Stroke[]) {
 	renderDrawing(node);
 }
 
+/** Where a drawing's units sit on the canvas: unit = (canvas - origin) * k. */
+export interface Space extends Point2 {
+	k: number;
+}
+
+export function spaceOf(node: DrawingNode): Space {
+	const { view } = drawingData(node);
+	const k = view.width / node.width;
+	return { x: node.x - view.x / k, y: node.y - view.y / k, k };
+}
+
+/** The space of a drawing that createDrawing() would make here. */
+export const newSpace = (at: Point2): Space => ({ x: Math.floor(at.x), y: Math.floor(at.y), k: UNITS });
+
+export function convertStroke(s: Stroke, from: Space, to: Space): Stroke {
+	if (from.x === to.x && from.y === to.y && from.k === to.k) return s;
+	return transformStroke(s, (from.x - to.x) * to.k, (from.y - to.y) * to.k, to.k / from.k);
+}
+
+/** Change a drawing on screen only; follow up with setStrokes() to keep it. */
+export function previewStrokes(node: DrawingNode, strokes: Stroke[]) {
+	drawingData(node).strokes = strokes;
+	renderDrawing(node);
+}
+
 /** Canvas point -> this drawing's units. */
 export function toDrawing(node: DrawingNode, p: Point2): Point2 {
 	const { view } = drawingData(node);
@@ -115,7 +140,10 @@ export function toDrawing(node: DrawingNode, p: Point2): Point2 {
 }
 
 /** Drawing units per canvas unit (differs from UNITS once a free drawing is scaled). */
-export const unitsPerCanvas = (node: DrawingNode) => drawingData(node).view.width / node.width;
+const unitsPerCanvas = (node: DrawingNode) => drawingData(node).view.width / node.width;
+
+/** How big a frame is next to a full-size one. Brush sizes follow it. */
+export const frameScale = (r: Rect) => Math.sqrt((r.width * r.height) / (1920 * 1080));
 
 /** A box in drawing units -> canvas units. */
 export function toCanvasBox(node: DrawingNode, b: BBox): BBox {
@@ -231,6 +259,25 @@ export function reconcile(canvas: CanvasLike) {
 	for (const node of unsaved) if (canvas.nodes?.get(node.id) !== node && node.canvas === canvas) unsaved.delete(node);
 }
 
+/** The closest free drawing with ink within `reach` of a box, so words and
+ *  sketches outside frames gather into one layer instead of one per stroke. */
+export function freeDrawingNear(canvas: CanvasLike, box: BBox, reach: number): DrawingNode | undefined {
+	let best: DrawingNode | undefined;
+	let closest = reach;
+	for (const node of canvas.nodes?.values() ?? []) {
+		if (!isDrawing(node) || frameOf(node)) continue;
+		const gap = Math.max(
+			node.x - box.maxX, box.minX - (node.x + node.width),
+			node.y - box.maxY, box.minY - (node.y + node.height), 0
+		);
+		if (gap < closest) {
+			closest = gap;
+			best = node;
+		}
+	}
+	return best;
+}
+
 // ---------- picking ----------
 
 /** The topmost drawing with ink within `slack` canvas units of a point. */
@@ -338,6 +385,12 @@ export function renderDrawing(node: DrawingNode) {
 
 	const ink = boundsOf(drawing.strokes);
 	if (ink) {
+		if (node.nodeEl?.hasClass("ck-cropped")) {
+			ink.minX = Math.max(ink.minX, x);
+			ink.minY = Math.max(ink.minY, y);
+			ink.maxX = Math.max(ink.minX, Math.min(ink.maxX, x + width));
+			ink.maxY = Math.max(ink.minY, Math.min(ink.maxY, y + height));
+		}
 		view.bounds.setAttribute("x", String(ink.minX));
 		view.bounds.setAttribute("y", String(ink.minY));
 		view.bounds.setAttribute("width", String(ink.maxX - ink.minX));
