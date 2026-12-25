@@ -5,10 +5,15 @@ import { Box } from "./fit";
 
 /**
  * Where a note's text is on screen, for both of Obsidian's note views. All boxes
- * are in page pixels: from the top left of the scrolled content.
+ * are in page pixels: from the top left of the scrolled content, as it is when the
+ * page isn't zoomed.
  */
 export interface NoteText {
 	readonly scroller: HTMLElement;
+	/** Screen pixels per page pixel, and how much blank paper there is on the left. */
+	view: { scale: number; inset: number };
+	/** The scroller has another size. */
+	resized(): void;
 	/** The note's source, exactly as offsets count it. */
 	text(): string;
 	/** Text size in pixels. */
@@ -144,9 +149,11 @@ class PairedRun extends Run {
 abstract class DomText implements NoteText {
 	private seen: Block[] | null = null;
 	private origin: { x: number; y: number } | null = null;
+	view = { scale: 1, inset: 0 };
 
 	constructor(readonly scroller: HTMLElement) {}
 
+	abstract resized(): void;
 	abstract text(): string;
 	abstract bottom(): number;
 	/** Every block that's in the page now, in order. */
@@ -164,24 +171,28 @@ abstract class DomText implements NoteText {
 		return (this.seen ??= this.findBlocks());
 	}
 
+	/** Where the page's top left corner is on screen. */
 	protected page() {
 		if (this.origin) return this.origin;
-		const { scroller } = this;
+		const { scroller, view: { scale, inset } } = this;
 		const r = scroller.getBoundingClientRect();
 		return (this.origin = {
-			x: r.left + scroller.clientLeft - scroller.scrollLeft, y: r.top + scroller.clientTop - scroller.scrollTop,
+			x: r.left + (scroller.clientLeft - scroller.scrollLeft + inset) * scale,
+			y: r.top + (scroller.clientTop - scroller.scrollTop) * scale,
 		});
 	}
 
 	protected toBox(r: { left: number; top: number; right: number; bottom: number }): Box {
 		const { x, y } = this.page();
-		return { left: r.left - x, top: r.top - y, right: r.right - x, bottom: r.bottom - y };
+		const { scale } = this.view;
+		return { left: (r.left - x) / scale, top: (r.top - y) / scale, right: (r.right - x) / scale, bottom: (r.bottom - y) / scale };
 	}
 
 	toPage(at: { clientX: number; clientY: number }) {
 		this.origin = null;
 		const { x, y } = this.page();
-		return { x: at.clientX - x, y: at.clientY - y };
+		const { scale } = this.view;
+		return { x: (at.clientX - x) / scale, y: (at.clientY - y) / scale };
 	}
 
 	em() {
@@ -315,6 +326,10 @@ export class EditorText extends DomText {
 		super(cm.scrollDOM);
 	}
 
+	resized() {
+		this.cm.requestMeasure();
+	}
+
 	text() {
 		const { doc } = this.cm.state;
 		if (this.cache?.doc !== doc) this.cache = { doc, text: doc.toString() };
@@ -354,7 +369,7 @@ export class EditorText extends DomText {
 		const line = cm.state.doc.lineAt(Math.min(pos, cm.state.doc.length));
 		const block = cm.lineBlockAt(line.from);
 		if (block.from < line.from && cm.state.doc.lineAt(block.from).to < line.from && !Array.isArray(block.type)) return null;
-		const top = cm.documentTop - this.page().y + block.top;
+		const top = (cm.documentTop - this.page().y) / this.view.scale + block.top;
 		return { top, bottom: top + block.height };
 	}
 }
@@ -368,6 +383,8 @@ export interface PreviewRenderer {
 	text: string;
 	lastText: string | null;
 	topSpace: number;
+	/** Put the sections that are in view into the page. */
+	updateVirtualDisplay?: () => void;
 	sections: {
 		el: HTMLElement; shown: boolean; height: number; start?: { line: number }; end?: { line: number };
 	}[];
@@ -379,6 +396,10 @@ export class ReadingText extends DomText {
 
 	constructor(private renderer: PreviewRenderer) {
 		super(renderer.previewEl);
+	}
+
+	resized() {
+		this.renderer.updateVirtualDisplay?.();
 	}
 
 	private source() {

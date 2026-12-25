@@ -1,6 +1,7 @@
 import { EditorView, ViewUpdate } from "@codemirror/view";
 import { App, MarkdownView, Notice } from "obsidian";
 import { Bar, BarHost, ButtonDef, BUTTONS, HISTORY, swatches, ToolId } from "../bar";
+import { Point2 } from "../canvas";
 import { menuButton } from "../editor";
 import { Tool } from "../input";
 import { LiveLayer } from "../live";
@@ -9,6 +10,7 @@ import { CanvasKitSettings, HIGHLIGHT_COLORS, INK_COLORS, NOTE_SIZES } from "../
 import { InkLayer } from "./layer";
 import { NoteInput, NoteInputHost, NOTE_UI } from "./input";
 import { InkStore, NoteInk } from "./store";
+import { PageZoom } from "./zoom";
 import { EditorText, NoteText, PreviewRenderer, ReadingText } from "./textmap";
 import {
 	allHighlights, boxOfPicked, movePicked, NoteContext, NoteEraser, NoteLasso, NotePen, Picked, pickedStrokes, recolorPicked,
@@ -53,6 +55,7 @@ export class NotePage implements NoteInputHost, BarHost {
 	private mode = new ResizeObserver(() => this.refresh());
 	private button: HTMLElement | null = null;
 	private drawing: { bar: Bar; input: NoteInput; live: LiveLayer; tools: Partial<Record<ToolId, Tool>> } | null = null;
+	private zoom: PageZoom | null = null;
 	private selection: { box: HTMLElement; menu: HTMLElement } | null = null;
 	/** The last thing done here was to ink, so undo is about that. */
 	private inkFresh = false;
@@ -113,6 +116,7 @@ export class NotePage implements NoteInputHost, BarHost {
 			this.detachView();
 			if (reading) this.attachReading(renderer!);
 			else this.attachEditor(cm!);
+			if (this.drawing) this.startZoom();
 		}
 		this.layout();
 	}
@@ -127,6 +131,8 @@ export class NotePage implements NoteInputHost, BarHost {
 
 	private detachView() {
 		this.select(null);
+		this.zoom?.destroy();
+		this.zoom = null;
 		this.stopView?.();
 		this.stopView = null;
 		this.layer?.destroy();
@@ -213,6 +219,13 @@ export class NotePage implements NoteInputHost, BarHost {
 		else this.start();
 	}
 
+	private startZoom() {
+		this.zoom?.destroy(); // still gliding back from last time
+		this.zoom = new PageZoom(this.text!, this.el.ownerDocument.defaultView ?? window, () => {
+			if (this.picked) this.showSelection();
+		});
+	}
+
 	private start() {
 		if (!this.ink?.ready || !this.text) {
 			new Notice("This note is still loading. Try again in a moment.");
@@ -223,9 +236,10 @@ export class NotePage implements NoteInputHost, BarHost {
 		this.el.addClasses(["ck-editor", "ck-note-drawing"]);
 		this.el.dataset.ignoreSwipe = "true"; // or a sideways stroke would open a sidebar
 		const live = new LiveLayer({
-			wrapperEl: this.el, scale: () => 1, origin: () => {
+			wrapperEl: this.el, scale: () => this.text!.view.scale, origin: () => {
 				const p = this.text!.toPage({ clientX: 0, clientY: 0 });
-				return { x: -p.x, y: -p.y };
+				const { scale } = this.text!.view;
+				return { x: -p.x * scale, y: -p.y * scale };
 			},
 		});
 		// Tools outlive a switch between editing and reading, so they ask each time.
@@ -246,6 +260,7 @@ export class NotePage implements NoteInputHost, BarHost {
 				eraser: new NoteEraser(ctx), lasso: new NoteLasso(ctx),
 			},
 		};
+		this.startZoom();
 		this.button?.addClass("is-active");
 		this.setTool(this.toolId);
 	}
@@ -258,6 +273,7 @@ export class NotePage implements NoteInputHost, BarHost {
 		drawing.bar.destroy();
 		drawing.live.destroy();
 		this.drawing = null;
+		this.zoom?.leave();
 		this.el.removeClasses(["ck-editor", "ck-note-drawing"]);
 		delete this.el.dataset.ckTool;
 		delete this.el.dataset.ignoreSwipe;
@@ -310,6 +326,15 @@ export class NotePage implements NoteInputHost, BarHost {
 		return !!this.ink?.canRedo;
 	}
 
+	pinch(mid: Point2, spread: number, starting: boolean) {
+		if (starting) this.zoom?.start(mid, spread);
+		else this.zoom?.move(mid, spread);
+	}
+
+	pinchEnd() {
+		this.zoom?.end();
+	}
+
 	undo() {
 		this.select(null);
 		this.ink?.undo();
@@ -332,7 +357,7 @@ export class NotePage implements NoteInputHost, BarHost {
 	private pickAt(at: { clientX: number; clientY: number }, reach: number): boolean {
 		if (!this.text || !this.layer || !this.marks.length) return false;
 		const { x, y } = this.text.toPage(at);
-		const mark = this.layer.markAt(x, y, reach);
+		const mark = this.layer.markAt(x, y, reach / this.text.view.scale);
 		if (!mark || this.picked?.has(mark.id)) return false;
 		this.select(new Map([[mark.id, "all"]]));
 		return true;
@@ -419,15 +444,19 @@ export class NotePage implements NoteInputHost, BarHost {
 			width: `${box.right - box.left + 8}px`, height: `${box.bottom - box.top + 8}px`,
 		});
 		// Above the ink, or below it when that's out of view.
-		const { scroller } = text;
+		const pane = this.el.getBoundingClientRect();
+		const from = text.toPage({ clientX: pane.left, clientY: pane.top });
+		const to = text.toPage({ clientX: pane.right, clientY: pane.bottom });
+		const { scale } = text.view; // the menu itself stays the same size
+		const height = menu.offsetHeight / scale;
+		const gap = 14 / scale;
 		const colors = menu.querySelector<HTMLElement>(".canvas-submenu");
-		const half = Math.max(menu.offsetWidth, colors?.offsetWidth ?? 0) / 2 + 8;
-		const above = box.top - menu.offsetHeight - 14;
-		const fits = above - 50 > scroller.scrollTop; // with room for the colours
+		const half = Math.max(menu.offsetWidth, colors?.offsetWidth ?? 0) / 2 / scale + 8 / scale;
+		const fits = box.top - height - gap - 50 / scale > from.y; // with room for the colours
 		menu.toggleClass("is-below", !fits);
 		menu.setCssStyles({
-			left: `${Math.max(half, Math.min(scroller.clientWidth - half, (box.left + box.right) / 2))}px`,
-			top: `${fits ? above : Math.min(box.bottom + 14, scroller.scrollTop + scroller.clientHeight - menu.offsetHeight - 14)}px`,
+			left: `${Math.max(from.x + half, Math.min(to.x - half, (box.left + box.right) / 2))}px`,
+			top: `${fits ? box.top - gap - menu.offsetHeight : Math.min(box.bottom + gap, to.y - height - gap)}px`,
 		});
 	}
 

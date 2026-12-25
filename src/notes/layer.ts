@@ -293,6 +293,7 @@ function* things(text: NoteText): Generator<[string, HTMLElement]> {
 
 function pageBox(text: NoteText, el: HTMLElement): Box {
 	const r = el.getBoundingClientRect();
-	const at = text.toPage({ clientX: r.left, clientY: r.top });
-	return { left: at.x, top: at.y, right: at.x + r.width, bottom: at.y + r.height };
+	const from = text.toPage({ clientX: r.left, clientY: r.top });
+	const to = text.toPage({ clientX: r.right, clientY: r.bottom });
+	return { left: from.x, top: from.y, right: to.x, bottom: to.y };
 }

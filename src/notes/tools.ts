@@ -145,7 +145,7 @@ export class NotePen implements Tool {
 		if (this.brush === "highlighter" && this.startWords(ctx.text.toPage(e))) return this.draw();
 		const { steadiness, snapShapes } = ctx.settings;
 		this.capture = new StrokeCapture({
-			brush: this.brush, color: this.options.color, width: this.options.size * UNITS, space: PAGE, scale: 1,
+			brush: this.brush, color: this.options.color, width: this.options.size * UNITS, space: PAGE, scale: ctx.text.view.scale,
 			steadiness, snapShapes, win: ctx.win, toPoint: (p) => ctx.text.toPage(p), redraw: () => this.draw(),
 		}, e);
 		this.draw();
@@ -450,7 +450,7 @@ export class NoteLasso implements Tool {
 		const at = ctx.text.toPage(e);
 		const box = ctx.picked && boxOfPicked(ctx, ctx.picked);
 		const movable = !!box && pickedStrokes(ctx, ctx.picked!).size > 0;
-		if (movable && Math.hypot(at.x - box.right, at.y - box.bottom) < 22) {
+		if (movable && Math.hypot(at.x - box.right, at.y - box.bottom) < 22 / ctx.text.view.scale) {
 			const corner = { x: box.left, y: box.top };
 			this.job = { kind: "scale", corner, from: Math.max(1, Math.hypot(at.x - corner.x, at.y - corner.y)) };
 		} else if (movable && at.x > box.left && at.x < box.right && at.y > box.top && at.y < box.bottom) {

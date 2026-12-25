@@ -1,10 +1,12 @@
+import { Point2 } from "../canvas";
 import { Tool } from "../input";
 import { AFTER_PEN_UI_MS, PalmFilter } from "../palm";
 
 /**
  * Pencil and touch input on a note while it's being drawn on. The Pencil works
  * the tool. A finger scrolls as always, unless it's part of the hand holding the
- * Pencil. A tap selects ink, two fingers undo, three redo.
+ * Pencil. Two fingers zoom and move the page. A tap selects ink, one with two
+ * fingers undoes, with three redoes.
  */
 export interface NoteInputHost {
 	/** Covers the note but not Obsidian's own header. */
@@ -13,6 +15,8 @@ export interface NoteInputHost {
 	tool(): Tool;
 	undo(): void;
 	redo(): void;
+	pinch(mid: Point2, spread: number, starting: boolean): void;
+	pinchEnd(): void;
 	tap(at: { clientX: number; clientY: number }): void;
 }
 
@@ -26,9 +30,10 @@ export class NoteInput {
 	private active: { id: number; pen: boolean; tool: Tool; last: PointerEvent } | null = null;
 	/** Whether the finger that landed last may scroll. */
 	private mayScroll = true;
-	private fingers = new Map<number, { x: number; y: number }>();
+	private fingers = new Map<number, { x: number; y: number; startX: number; startY: number }>();
 	private tap: { at: number; most: number; spoiled: boolean } | null = null;
 	private scrolledAt = -Infinity;
+	private pinching = false;
 
 	constructor(private host: NoteInputHost) {
 		const { signal } = this.abort;
@@ -43,10 +48,12 @@ export class NoteInput {
 		});
 		// These decide whether iPadOS scrolls, clicks, or starts Scribble.
 		on("touchstart", (e) => {
-			if (!this.onUi(e) && (this.active?.pen || !this.mayScroll) && e.cancelable) e.preventDefault();
+			// Pointer events come first, so both fingers of a pinch are known here.
+			const own = this.active?.pen || !this.mayScroll || this.fingers.size > 1;
+			if (!this.onUi(e) && own && e.cancelable) e.preventDefault();
 		});
 		on("touchmove", (e) => {
-			if (this.active && e.cancelable) e.preventDefault();
+			if ((this.active || this.fingers.size > 1 || this.pinching) && e.cancelable) e.preventDefault();
 		});
 		// Links, checkboxes, folding and the cursor all wait until drawing is over.
 		for (const type of ["mousedown", "click", "dblclick", "contextmenu", "dragstart"] as const) {
@@ -66,6 +73,7 @@ export class NoteInput {
 	}
 
 	stop() {
+		this.dropFingers();
 		this.active?.tool.cancel();
 		this.active = null;
 		this.host.el.removeClass("ck-inking");
@@ -116,8 +124,15 @@ export class NoteInput {
 		if (!e.isTrusted) return;
 		if (e.pointerType === "touch") {
 			const palm = this.palms.touchMove(e.pointerId, Math.max(e.width, e.height)) || this.palms.isPalm(e.pointerId);
-			const start = this.fingers.get(e.pointerId);
-			if (this.tap && (palm || (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > SLOP))) this.tap.spoiled = true;
+			const f = this.fingers.get(e.pointerId);
+			if (palm) {
+				if (this.tap) this.tap.spoiled = true;
+				if (f) this.dropFingers();
+			} else if (f) {
+				[f.x, f.y] = [e.clientX, e.clientY];
+				if (this.tap && Math.hypot(f.x - f.startX, f.y - f.startY) > SLOP) this.tap.spoiled = true;
+				this.pinch();
+			}
 			return;
 		}
 		if (e.pointerType === "pen" && !e.buttons) {
@@ -164,13 +179,15 @@ export class NoteInput {
 		this.mayScroll = !palm && !this.active && !this.palms.handIsNear(now);
 		if (!this.mayScroll) return this.take(e);
 		if (!this.fingers.size) this.tap = { at: now, most: 0, spoiled: false };
-		this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+		this.endPinch(); // with another finger, it starts afresh
+		this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY });
 		if (this.tap) this.tap.most = Math.max(this.tap.most, this.fingers.size);
 	}
 
 	private onFingerUp(e: PointerEvent, cancelled: boolean) {
 		this.palms.touchUp(e.pointerId);
 		if (!this.fingers.delete(e.pointerId)) return;
+		this.endPinch();
 		const { tap } = this;
 		if (tap && cancelled) tap.spoiled = true; // scrolling took over
 		if (this.fingers.size || !tap) return;
@@ -182,7 +199,21 @@ export class NoteInput {
 		else if (tap.most === 3) this.host.redo();
 	}
 
+	/** Not before a finger has really moved, or a two-finger tap would shift the page. */
+	private pinch() {
+		if (this.fingers.size < 2 || !this.tap?.spoiled) return;
+		const [a, b] = this.fingers.values();
+		this.host.pinch({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, Math.hypot(a.x - b.x, a.y - b.y), !this.pinching);
+		this.pinching = true;
+	}
+
+	private endPinch() {
+		if (this.pinching) this.host.pinchEnd();
+		this.pinching = false;
+	}
+
 	private dropFingers() {
+		this.endPinch();
 		this.fingers.clear();
 		this.tap = null;
 	}

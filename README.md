@@ -53,7 +53,7 @@ Ink holds on to what it's about, and moves along when you edit the note, turn th
 - **Underlines** stay under their words, also when those wrap onto another line.
 - **The highlighter** snaps to whole words. Away from text it draws freely.
 
-While drawing, one finger scrolls, two fingers tap to undo and three to redo. The keyboard and Scribble stay out of the way until you're done.
+While drawing, one finger scrolls. Two fingers zoom, and move the page sideways to get at the margins, however narrow the window is. The text doesn't wrap differently, and **Done** brings back the usual view. Tap with two fingers to undo, three to redo. The keyboard and Scribble stay out of the way until you're done.
 
 On **any device**, tap or click ink to select it, then recolor or delete it. On a touch screen, a second tap reaches the text underneath. The command **Delete all ink in this note** clears a note.
 
