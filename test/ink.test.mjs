@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { build } from "esbuild";
+import { load } from "./load.mjs";
 
-const out = await build({
-	entryPoints: ["src/ink.ts"], bundle: true, format: "esm", write: false, external: ["obsidian"], logLevel: "silent",
-});
-const ink = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].contents).toString("base64"));
+const ink = await load("src/ink.ts");
 
 const line = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const wave = line(400, (i) => ({ x: i * 20, y: Math.sin(i / 30) * 1500, w: 0.2 + 0.6 * Math.abs(Math.sin(i / 50)) }));
@@ -42,7 +39,8 @@ test("simplifying stays within tolerance and keeps the ends", () => {
 test("erasing the middle of a line leaves both ends", () => {
 	const s = ink.makeStroke("pen", null, 20, [{ x: 0, y: 0, w: 1 }, { x: 1000, y: 0, w: 1 }]);
 	const left = ink.eraseCircle(s, 500, 0, 100);
-	assert.deepEqual(left.map((p) => p.pts), [[0, 0, 400, 0], [600, 0, 1000, 0]]);
+	// The round ends reach 10 further, so what shows is a gap from 400 to 600.
+	assert.deepEqual(left.map((p) => p.pts), [[0, 0, 390, 0], [610, 0, 1000, 0]]);
 	assert.equal(ink.eraseCircle(s, 500, 300, 100), null);
 	assert.deepEqual(ink.eraseCircle(ink.makeStroke("pen", null, 20, [{ x: 5, y: 5, w: 1 }]), 0, 0, 100), []);
 });

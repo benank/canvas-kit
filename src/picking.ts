@@ -2,7 +2,7 @@ import { CanvasLike, CanvasNodeLike } from "./canvas";
 import { frameAt, inkAt, isDrawing, isGroup, zIndexOf } from "./drawing";
 
 const OWN_CLICK =
-	".canvas-menu, .canvas-controls, .canvas-card-menu, .canvas-node-resizer, .canvas-node-connection-point, .ck-bar, .ck-pop, .canvas-pencil-bar, .canvas-pencil-subbar, .canvas-kit-search-panel, .canvas-kit-search-btn, .cp-table-root, .canvas-edges";
+	".canvas-menu, .canvas-controls, .canvas-card-menu, .canvas-node-resizer, .canvas-node-connection-point, .ck-bar, .ck-pop, .ck-search, .ck-text-editor, .cp-table-root, .canvas-edges";
 
 /**
  * Selecting frames and drawings by tapping them. Obsidian ignores taps on a
@@ -37,18 +37,27 @@ export function bindPicking(canvas: CanvasLike, opts: { renameOnTap: boolean }):
 			return;
 		}
 
-		const at = canvas.posFromEvt!(e);
-		const slack = (down.touch ? 10 : 5) / (canvas.scale || 1);
-		const ink = inkAt(canvas, at, slack);
-		const emptySpace = !node || isGroup(node) || isDrawing(node);
-		const pick = ink && (emptySpace || zIndexOf(ink) > zIndexOf(node)) ? ink : emptySpace ? frameAt(canvas, at) : undefined;
-		if (!pick) return;
+		const pick = nodeAt(canvas, e, down.touch ? 10 : 5);
+		if (!pick || pick === node) return; // Obsidian's own click handler does the rest
 		e.stopPropagation();
-		if (e.shiftKey) (canvas as unknown as { toggleSelect: (n: CanvasNodeLike) => void }).toggleSelect(pick);
+		if (e.shiftKey) canvas.toggleSelect?.(pick);
 		else canvas.selectOnly?.(pick);
 	}, listen);
 
 	return () => abort.abort();
+}
+
+/** What a pointer is on: ink if it's within `slack` px, else a card, else a frame. */
+export function nodeAt(
+	canvas: CanvasLike, e: { clientX: number; clientY: number; target: EventTarget | null }, slack: number
+): CanvasNodeLike | undefined {
+	const el = (e.target as Element | null)?.closest?.(".canvas-node");
+	const node = el ? nodeFor(canvas, el) : undefined;
+	const at = canvas.posFromEvt!(e);
+	const ink = inkAt(canvas, at, slack / (canvas.scale || 1));
+	const emptySpace = !node || isGroup(node) || isDrawing(node);
+	if (ink && (emptySpace || zIndexOf(ink) > zIndexOf(node))) return ink;
+	return emptySpace ? frameAt(canvas, at) : node;
 }
 
 export function nodeFor(canvas: CanvasLike, el: Element): CanvasNodeLike | undefined {

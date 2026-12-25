@@ -69,11 +69,16 @@ export interface CanvasLike {
 	canvasEl?: HTMLElement;
 	cardMenuEl?: HTMLElement;
 	canvasRect?: { cx: number; cy: number; width: number; height: number };
-	menu?: { menuEl: HTMLElement; containerEl: HTMLElement; render: (rebuild?: boolean) => void };
+	menu?: { canvas: CanvasLike; menuEl: HTMLElement; containerEl: HTMLElement; render: (rebuild?: boolean) => void };
 	readonly?: boolean;
 	isDragging?: boolean;
 	nodes?: Map<string, CanvasNodeLike>;
 	posFromEvt?: (evt: { clientX: number; clientY: number }) => Point2;
+	posFromClient?: (p: Point2) => Point2;
+	posCenter?: () => Point2;
+	setDragging?: (dragging: boolean) => void;
+	/** Obsidian leaves the viewport alone until this time (ms since epoch). */
+	pauseAnimation?: number;
 	createTextNode?: (opts: {
 		pos: Point2;
 		size?: { width: number; height: number };
@@ -103,6 +108,7 @@ export interface CanvasLike {
 	requestPushHistory?: { run?: () => void };
 	deselectAll?: () => void;
 	selectOnly?: (node: CanvasNodeLike) => void;
+	toggleSelect?: (node: CanvasNodeLike) => void;
 	selectAll?: (nodes?: Iterable<CanvasNodeLike>) => void;
 	deleteSelection?: () => void;
 	selection?: Set<CanvasNodeLike>;
@@ -111,6 +117,7 @@ export interface CanvasLike {
 		el: HTMLElement | null,
 		node?: CanvasNodeLike
 	) => DragHandlers | undefined;
+	handleDragToSelect?: (e: PointerEvent, extend: boolean, before: Set<CanvasNodeLike>) => DragHandlers;
 	zoomToBbox?: (bbox: BBox) => void;
 	// Viewport + history internals (used for touch pan/zoom and gesture undo).
 	setViewport?: (x: number, y: number, zoom: number) => void;
