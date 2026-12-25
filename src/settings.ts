@@ -9,6 +9,14 @@ export const BRUSH_SIZES: Record<Brush | "eraser", number[]> = {
 	eraser: [16, 32, 60, 110, 200],
 };
 
+/** On a note, sizes are screen pixels next to ordinary text. */
+export const NOTE_SIZES: Record<Brush | "eraser", number[]> = {
+	pen: [1.2, 1.8, 2.6, 4, 7],
+	pencil: [2, 3, 5, 9, 16],
+	highlighter: [10, 16, 22, 32, 48],
+	eraser: [8, 16, 30, 56, 100],
+};
+
 /** null follows the theme: black on light, white on dark. */
 export const INK_COLORS: (string | null)[] = [
 	null, "#8e8e93", "#d4523b", "#e08a2e", "#e1c63b", "#6f9b32", "#3065c9", "#cb73c4",
@@ -22,6 +30,10 @@ export interface BrushSettings {
 
 export interface CanvasKitSettings {
 	brushes: Record<Brush, BrushSettings>;
+	/** Brushes for drawing on notes, where everything is smaller. */
+	note: { brushes: Record<Brush, BrushSettings>; eraser: { size: number; whole: boolean } };
+	/** Folder that keeps the ink drawn on notes. */
+	inkFolder: string;
 	/** Last colour picked from the wheel, kept as an extra swatch. */
 	customColor: string | null;
 	eraser: { size: number; whole: boolean };
@@ -41,6 +53,15 @@ export const DEFAULT_SETTINGS: CanvasKitSettings = {
 		pencil: { color: null, size: 8 },
 		highlighter: { color: "#f7ee7f", size: 64 },
 	},
+	note: {
+		brushes: {
+			pen: { color: "#d4523b", size: 1.8 },
+			pencil: { color: null, size: 3 },
+			highlighter: { color: "#f7ee7f", size: 22 },
+		},
+		eraser: { size: 16, whole: false },
+	},
+	inkFolder: "Ink",
 	customColor: null,
 	eraser: { size: 60, whole: false },
 	frameRatio: "16:9",
@@ -53,12 +74,15 @@ export const DEFAULT_SETTINGS: CanvasKitSettings = {
 export function mergeSettings(saved: Partial<CanvasKitSettings> | null): CanvasKitSettings {
 	const d = DEFAULT_SETTINGS;
 	const s = saved ?? {};
+	const brushes = (base: Record<Brush, BrushSettings>, own?: Partial<Record<Brush, BrushSettings>>) => ({
+		pen: { ...base.pen, ...own?.pen },
+		pencil: { ...base.pencil, ...own?.pencil },
+		highlighter: { ...base.highlighter, ...own?.highlighter },
+	});
 	return {
-		brushes: {
-			pen: { ...d.brushes.pen, ...s.brushes?.pen },
-			pencil: { ...d.brushes.pencil, ...s.brushes?.pencil },
-			highlighter: { ...d.brushes.highlighter, ...s.brushes?.highlighter },
-		},
+		brushes: brushes(d.brushes, s.brushes),
+		note: { brushes: brushes(d.note.brushes, s.note?.brushes), eraser: { ...d.note.eraser, ...s.note?.eraser } },
+		inkFolder: s.inkFolder || d.inkFolder,
 		customColor: s.customColor ?? d.customColor,
 		eraser: { ...d.eraser, ...s.eraser },
 		frameRatio: s.frameRatio ?? d.frameRatio,

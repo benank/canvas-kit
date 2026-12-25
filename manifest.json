@@ -3,7 +3,7 @@
 	"name": "Canvas Kit",
 	"version": "1.0.0",
 	"minAppVersion": "1.8.7",
-	"description": "Storyboard on Canvas with iPad and Apple Pencil: vector ink, shot frames with aspect ratios, text, images and notes. Drawings stay visible and selectable on every device.",
+	"description": "Storyboard on Canvas with iPad and Apple Pencil: vector ink, shot frames with aspect ratios, text, images and notes. Mark up regular notes too. Drawings stay visible and selectable on every device.",
 	"author": "yaye.work",
 	"authorUrl": "https://github.com/yaye-work",
 	"isDesktopOnly": false

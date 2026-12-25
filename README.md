@@ -1,12 +1,12 @@
 # Canvas Kit
 
-Storyboarding on Obsidian Canvas with an iPad and Apple Pencil.
+Storyboarding on Obsidian Canvas, and marking up notes, with an iPad and Apple Pencil.
 
 This is a fork of [Canvas Kit by yaye.work](https://github.com/yaye-work/canvas-kit), rebuilt around drawing in shot frames. The drawing tools appear **on iPad only**. On a Mac, PC or phone there are no extra buttons, but frames and drawings are shown and can be selected, moved, recolored and deleted like any other canvas item.
 
-Everything is saved inside the `.canvas` file: no separate drawing files.
+Canvas drawings are saved inside the `.canvas` file. Ink on notes goes in an SVG file of its own, so the notes themselves are never changed.
 
-## Tools
+## Tools on Canvas
 
 The bar sits at the bottom of the canvas. Tap a tool to pick it and see its options; tap it again to hide them.
 
@@ -41,6 +41,27 @@ Hold the Pencil still at the end of a stroke to straighten it into a line, recta
 
 Canvas normally stops zooming in at 2×. This raises the limit to 32×, and ink is vector, so it stays sharp.
 
+## Ink on notes
+
+On iPad, tap the pen button at the top of a note to draw on it, and **Done** (or the same button) to stop. It works while editing and in Reading view. The bar has the lasso, pen, pencil, highlighter and eraser.
+
+Ink holds on to what it's about, and moves along when you edit the note, turn the iPad or open the note on a phone:
+
+- **Arrows, handwriting and notes in the margin** stay with the paragraph, heading, picture or table row they're next to, and keep their shape.
+- **Circles, boxes and brackets** stretch to stay around the section, paragraph or words you drew them around.
+- **Underlines** stay under their words, also when those wrap onto another line.
+- **The highlighter** snaps to whole words. Away from text it draws freely.
+
+While drawing, one finger scrolls, two fingers tap to undo and three to redo. The keyboard and Scribble stay out of the way until you're done.
+
+On **any device**, tap or click ink to select it, then recolor or delete it. On a touch screen, a second tap reaches the text underneath. The command **Delete all ink in this note** clears a note.
+
+### Where it's kept
+
+`Folder/Note.md` has its ink in `Ink/Folder/Note.svg`. Renaming or moving a note in Obsidian takes its ink along, and you can rename or move the `Ink` folder too. If a note was renamed outside Obsidian, its ink is found again by the words it's on. Deleting a note leaves its ink file behind.
+
+Ink isn't shown yet in PDF exports, in embedded notes, or in note cards on a canvas.
+
 ## Older drawings
 
 Ink, washi tape, text and tables made with Canvas Kit 0.x still show and can be selected, moved and erased. Tables can still be edited. There are no buttons for making new tables or tape.
@@ -53,7 +74,7 @@ It uses the same plugin id as the original, so it replaces it. **Don't press Upd
 
 ## Good to know
 
-- Obsidian has no official Canvas API. This relies on internals and may need a fix after an Obsidian update.
+- Obsidian has no official Canvas API. This relies on internals, also for Reading view, and may need a fix after an Obsidian update.
 - On a device without the plugin, a drawing shows as SVG markup or a plain image. Nothing is lost.
 
 ## Development

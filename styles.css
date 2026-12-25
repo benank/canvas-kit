@@ -793,7 +793,7 @@ body .canvas-node.ck-drawing .canvas-node-content {
 
 /* Outranks Obsidian's padded, filled buttons. */
 .ck-editor .ck-pop button,
-.ck-editor .ck-lasso-menu button.ck-swatch {
+.ck-lasso-menu button.ck-swatch.ck-swatch {
 	height: auto;
 	min-width: 0;
 	padding: 0;
@@ -809,7 +809,7 @@ body .canvas-node.ck-drawing .canvas-node-content {
 	gap: 4px;
 }
 
-.ck-editor :is(.ck-pop, .ck-lasso-menu) .ck-swatch.ck-swatch {
+body :is(.ck-pop, .ck-lasso-menu) .ck-swatch.ck-swatch {
 	position: relative;
 	flex: none;
 	width: 28px;
@@ -820,12 +820,12 @@ body .canvas-node.ck-drawing .canvas-node-content {
 	box-shadow: inset 0 0 0 1px var(--background-modifier-border);
 }
 
-.ck-editor :is(.ck-pop, .ck-lasso-menu) .ck-swatch.ck-swatch.is-active {
+body :is(.ck-pop, .ck-lasso-menu) .ck-swatch.ck-swatch.is-active {
 	box-shadow: inset 0 0 0 1px var(--background-modifier-border), 0 0 0 2px var(--interactive-accent);
 	border-width: 3px;
 }
 
-.ck-editor :is(.ck-pop, .ck-lasso-menu) .ck-swatch-wheel.ck-swatch-wheel {
+body :is(.ck-pop, .ck-lasso-menu) .ck-swatch-wheel.ck-swatch-wheel {
 	background: conic-gradient(
 		var(--color-red), var(--color-yellow), var(--color-green), var(--color-blue), var(--color-purple), var(--color-red)
 	) padding-box;
@@ -936,6 +936,109 @@ body .canvas-node.ck-drawing .canvas-node-content {
 .ck-lasso-menu .canvas-submenu {
 	top: auto;
 	bottom: calc(100% + 5px);
+}
+
+/* ---- ink on notes ---- */
+
+.ck-note-page {
+	position: relative;
+}
+
+/* No z-index or isolation here, or highlights couldn't blend with the text. */
+.ck-note-ink {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	overflow: clip;
+	pointer-events: none;
+	color: var(--text-normal);
+}
+
+.ck-note-ink > svg {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+	fill: none;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.ck-note-under {
+	--ck-text-alpha: 0.45;
+}
+
+.ck-note-under rect {
+	fill-opacity: var(--ck-text-alpha);
+}
+
+.theme-light .ck-note-under {
+	mix-blend-mode: multiply;
+	--ck-text-alpha: 0.75;
+}
+
+.ck-note-ink .ck-hidden {
+	visibility: hidden;
+}
+
+.ck-note-selection {
+	position: absolute;
+	border: 1.5px dashed var(--color-accent);
+	border-radius: var(--radius-s);
+}
+
+.ck-note-selection.is-movable::after {
+	content: "";
+	position: absolute;
+	right: -7px;
+	bottom: -7px;
+	width: 11px;
+	height: 11px;
+	border: 1.5px solid var(--color-accent);
+	border-radius: 50%;
+	background-color: var(--background-primary);
+}
+
+.ck-note-menu {
+	pointer-events: auto;
+}
+
+.ck-note-menu .canvas-submenu {
+	left: 50%;
+	transform: translateX(-50%);
+}
+
+.ck-note-menu.is-below .canvas-submenu {
+	top: calc(100% + 5px);
+	bottom: auto;
+}
+
+/* While drawing, the text can't take the Pencil: no cursor, no links, and no
+   Scribble, which looks for editable text under the tip. Fingers still scroll. */
+.ck-note-drawing {
+	position: relative;
+}
+
+.ck-note-drawing :is(.cm-sizer, .markdown-preview-sizer) {
+	pointer-events: none;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.ck-note-drawing :is(.cm-sizer, .markdown-preview-sizer) * {
+	pointer-events: none;
+}
+
+.view-action.ck-draw-action.is-active {
+	color: var(--text-on-accent);
+	background-color: var(--interactive-accent);
+}
+
+.ck-notice-button {
+	margin-inline-start: var(--size-4-2);
 }
 
 /* ---- typing on the canvas ---- */

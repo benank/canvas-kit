@@ -1,4 +1,4 @@
-import { App, ItemView, Notice, Plugin, PluginSettingTab, Setting } from "obsidian";
+import { App, ItemView, MarkdownView, Notice, Plugin, PluginSettingTab, Setting } from "obsidian";
 import { BUILD } from "build-stamp";
 import { BUTTONS } from "./bar";
 import { Board } from "./board";
@@ -7,6 +7,8 @@ import { InputTestModal } from "./diagnostics";
 import { EditorHost } from "./editor";
 import { SHOT_NAME } from "./frames";
 import { CanvasIntegration } from "./integration";
+import { noteInkExtension, NotePage } from "./notes/page";
+import { InkStore } from "./notes/store";
 import { isIPad } from "./platform";
 import { CanvasKitSettings, mergeSettings } from "./settings";
 import { renumberShots } from "./tools/frame";
@@ -14,7 +16,9 @@ import { watchForNewBuild } from "./updater";
 
 export default class CanvasKitPlugin extends Plugin implements EditorHost {
 	settings: CanvasKitSettings;
+	store: InkStore;
 	private boards = new Map<CanvasViewLike, Board>();
+	private pages = new Map<MarkdownView, NotePage>();
 	private integration = new CanvasIntegration({
 		editText: (node) => this.boardOf(node.canvas)?.text.edit(node),
 		selectionMenu: (canvas, menuEl) => this.boardOf(canvas)?.editor?.extendSelectionMenu(menuEl),
@@ -26,10 +30,20 @@ export default class CanvasKitPlugin extends Plugin implements EditorHost {
 		this.addSettingTab(new CanvasKitSettingTab(this.app, this));
 		if (isIPad()) this.addDrawingCommands();
 
-		const attach = () => this.attachBoards();
+		this.store = new InkStore(this.app, this.settings, () => this.saveSettings());
+		this.registerDomEvent(document, "visibilitychange", () => document.hidden && this.store.flush());
+		this.registerEditorExtension(noteInkExtension);
+		this.addNoteCommands();
+
+		const attach = () => {
+			this.attachBoards();
+			this.attachPages();
+		};
 		this.registerEvent(this.app.workspace.on("layout-change", attach));
 		this.registerEvent(this.app.workspace.on("active-leaf-change", attach));
+		this.registerEvent(this.app.workspace.on("file-open", attach));
 		this.app.workspace.onLayoutReady(() => {
+			for (const event of this.store.events()) this.registerEvent(event);
 			attach();
 			watchForNewBuild(this);
 		});
@@ -38,6 +52,8 @@ export default class CanvasKitPlugin extends Plugin implements EditorHost {
 	onunload() {
 		for (const board of this.boards.values()) board.destroy();
 		this.boards.clear();
+		for (const page of this.pages.values()) page.destroy();
+		this.pages.clear();
 		this.integration.unload();
 		activeDocument.body.removeClass("ck-ipad");
 	}
@@ -64,6 +80,27 @@ export default class CanvasKitPlugin extends Plugin implements EditorHost {
 		this.addCommand({ id: "input-test", name: "Pencil and palm test", callback: () => this.openInputTest() });
 	}
 
+	/** Another device changed a setting, such as where the ink folder is. */
+	async onExternalSettingsChange() {
+		Object.assign(this.settings, mergeSettings((await this.loadData()) as Partial<CanvasKitSettings> | null));
+		this.store.reload();
+	}
+
+	private addNoteCommands() {
+		const command = (id: string, name: string, can: (page: NotePage) => boolean, run: (page: NotePage) => void) =>
+			this.addCommand({
+				id, name, checkCallback: (checking) => {
+					const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+					const page = view && this.pages.get(view);
+					if (!page || !can(page)) return false;
+					if (!checking) run(page);
+					return true;
+				},
+			});
+		if (isIPad()) command("draw-on-note", "Draw on this note", () => true, (p) => p.toggleDrawing());
+		command("delete-note-ink", "Delete all ink in this note", (p) => p.marks.length > 0, (p) => p.removeAll());
+	}
+
 	openInputTest() {
 		new InputTestModal(this.app, this.manifest.dir!).open();
 	}
@@ -84,6 +121,21 @@ export default class CanvasKitPlugin extends Plugin implements EditorHost {
 			if (open.has(view)) continue;
 			board.destroy();
 			this.boards.delete(view);
+		}
+	}
+
+	private attachPages() {
+		const open = new Set(this.app.workspace.getLeavesOfType("markdown").map((leaf) => leaf.view));
+		for (const view of open) {
+			if (!(view instanceof MarkdownView)) continue; // the tab isn't loaded yet
+			const page = this.pages.get(view);
+			if (page) page.refresh();
+			else this.pages.set(view, new NotePage(this, view));
+		}
+		for (const [view, page] of this.pages) {
+			if (open.has(view)) continue;
+			page.destroy();
+			this.pages.delete(view);
 		}
 	}
 
