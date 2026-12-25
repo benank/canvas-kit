@@ -21,8 +21,10 @@ export class Board implements TableHost {
 	constructor(host: EditorHost, readonly view: CanvasViewLike) {
 		const canvas = view.canvas!;
 		this.text = new TextEditor(canvas);
-		this.unbindPicking = bindPicking(canvas, { renameOnTap: isIPad() });
+		// The editor listens first, so a click left over from a stroke or a palm
+		// never gets as far as selecting something.
 		this.editor = isIPad() ? new Editor(host, view, this.text) : null;
+		this.unbindPicking = bindPicking(canvas, { renameOnTap: isIPad() });
 		// Nodes come and go with undo, sync and scrolling, and get their look
 		// before the next paint, so none flashes as a plain card.
 		this.observer = new MutationObserver((records) => {

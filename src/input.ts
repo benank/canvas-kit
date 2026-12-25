@@ -366,7 +366,7 @@ export class InputController {
 		} else if (g.mode === "wait") {
 			// With a tool out, a tap while the Pencil is near is the hand brushing by.
 			mayClick = !tool || !!tool.tap || !this.palms.handIsNear(now);
-			if (mayClick && !tool && e.target === this.canvas.wrapperEl) this.canvas.deselectAll?.();
+			if (mayClick && !tool?.tap && e.target === this.canvas.wrapperEl) this.canvas.deselectAll?.();
 		} else if (g.mode === "pinch" && now - g.startedAt < TAP_MS && !this.palms.handIsNear(now)) {
 			if (g.most === 2) this.host.undo();
 			else if (g.most === 3) this.host.redo();
