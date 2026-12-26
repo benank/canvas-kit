@@ -42,6 +42,23 @@ const slid = (now: Gesture, t: Touch) => {
 	return from ? Math.hypot(t.clientX - from.x, t.clientY - from.y) : 0;
 };
 
+/** Whether something around `target`, a wide table for example, can scroll that
+ *  way itself: left when `by` is below zero, right when it's above, else either. */
+export function scrollsSideways(target: Element, within: HTMLElement, by = 0): boolean {
+	return some(target, within, (el, css) => {
+		const more = el.scrollWidth - el.clientWidth;
+		if (more < 1 || !/auto|scroll/.test(css.overflowX)) return false;
+		return by < 0 ? el.scrollLeft > 0 : by > 0 ? el.scrollLeft < more - 1 : true;
+	});
+}
+
+function some(target: Element, within: HTMLElement, test: (el: Element, css: CSSStyleDeclaration) => boolean): boolean {
+	for (let el: Element | null = target; el && el !== within; el = el.parentElement) {
+		if (test(el, getComputedStyle(el))) return true;
+	}
+	return false;
+}
+
 export class NoteFingers {
 	/** The current gesture, or after it the last one: the page may still be gliding. */
 	private now: Gesture | null = null;
@@ -68,6 +85,12 @@ export class NoteFingers {
 		on("contextmenu", (e) => {
 			if (this.now?.by === "two" && this.now.from.size) e.stopImmediatePropagation();
 		});
+		// From here on, a scrolling page isn't the last finger's doing.
+		const forget = () => {
+			if (!this.now?.from.size) this.now = null;
+		};
+		on("wheel", forget);
+		on("pointerdown", forget);
 		on("scroll", (e) => {
 			const page = e.target instanceof Element && e.target.hasClass("ck-note-zoomed");
 			if (page && this.now?.by === "one" && this.now.moved) host.dragged();
@@ -144,17 +167,10 @@ export class NoteFingers {
 		if (e.timeStamp - now!.began > HOLD_MS) return false;
 		if (!host.el.ownerDocument.getSelection()?.isCollapsed) return false;
 		if (Math.abs(touch.clientY - from.y) >= Math.abs(touch.clientX - from.x)) return true;
-		return !this.some(touch.target as Element, (el, css) => el.scrollWidth > el.clientWidth && /auto|scroll/.test(css.overflowX));
+		return !scrollsSideways(touch.target as Element, host.el);
 	}
 
 	private isUsed(target: Element): boolean {
-		return !!target.closest(OWN) || this.some(target, (_, css) => css.touchAction === "none");
-	}
-
-	private some(target: Element, test: (el: Element, css: CSSStyleDeclaration) => boolean): boolean {
-		for (let el: Element | null = target; el && el !== this.host.el; el = el.parentElement) {
-			if (test(el, getComputedStyle(el))) return true;
-		}
-		return false;
+		return !!target.closest(OWN) || some(target, this.host.el, (_, css) => css.touchAction === "none");
 	}
 }

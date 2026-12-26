@@ -8,6 +8,7 @@ const marks = await load("src/notes/marks.ts");
 const fit = await load("src/notes/fit.ts");
 const { targetOf } = await load("src/notes/classify.ts");
 const ink = await load("src/ink.ts");
+const zoom = await load("src/notes/zoom.ts");
 
 const NOTE = "# Opening\n\nA car arrives at the house in the rain.\n\nThe door is already open. Nobody answers when she calls.\n\n- lamp\n- glass of water\n";
 const at = (text, part) => text.indexOf(part);
@@ -283,4 +284,16 @@ test("ink in the margin keeps its distance to the column when the text beside it
 	assert.ok(grown.y > as.y && grown.y < as.y + 24);
 	// A narrower column takes it along, off the edge of the pane if need be.
 	assert.ok(Math.abs(as.x - placed(400, 48).x - 300) < 0.01);
+});
+
+// ---------- moving the page ----------
+
+test("the page moves sideways just far enough to see the ink", () => {
+	const { roomFor, GAP } = zoom;
+	assert.deepEqual(roomFor({ left: 0, right: 0 }, 700), { left: 0, right: 0 });
+	assert.deepEqual(roomFor({ left: 5, right: 700 }, 700), { left: 0, right: 0 });
+	assert.deepEqual(roomFor({ left: -300, right: 750 }, 700), { left: 300 + GAP, right: 50 + GAP });
+	// zoomed out, the view shows it all and stays in the middle
+	assert.deepEqual(zoom.limits({ left: 100, right: 100 }, 400, 1), [-100, 100]);
+	assert.deepEqual(zoom.limits({ left: 100, right: 100 }, 400, 0.5), [-200, -200]);
 });

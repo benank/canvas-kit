@@ -11,7 +11,8 @@ import { NoteFingers, NoteFingersHost } from "./fingers";
 import { InkLayer } from "./layer";
 import { NoteInput, NoteInputHost, NOTE_UI } from "./input";
 import { InkStore, NoteInk } from "./store";
-import { PageZoom } from "./zoom";
+import { NoteTrackpad, NoteTrackpadHost } from "./trackpad";
+import { PageZoom, roomFor, Sides } from "./zoom";
 import { EditorText, NoteText, PreviewRenderer, ReadingText } from "./textmap";
 import {
 	allHighlights, boxOfPicked, movePicked, NoteContext, NoteEraser, NoteLasso, NotePen, Picked, pickedStrokes, recolorPicked,
@@ -36,11 +37,13 @@ const CLICKABLE = "a, button, input, select, .cm-link, .cm-url, .cm-hmd-internal
 const TAP_MS = 400;
 const SLOP = 8;
 const FOCUS_MS = 300;
+/** Keys that move the cursor. */
+const CURSOR_KEYS = /^(Arrow|Home$|End$|Page)/;
 
 type EditorWithCm = { cm?: EditorView };
 
 /** One pane showing a note, and the ink on it. */
-export class NotePage implements NoteInputHost, NoteFingersHost, BarHost {
+export class NotePage implements NoteInputHost, NoteFingersHost, NoteTrackpadHost, BarHost {
 	readonly buttons = NOTE_BUTTONS;
 	readonly sizes = NOTE_SIZES;
 	readonly el: HTMLElement;
@@ -77,6 +80,7 @@ export class NotePage implements NoteInputHost, NoteFingersHost, BarHost {
 			this.press = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: e.timeStamp } : null;
 		});
 		on(this.el, "touchend", (e) => this.onTouchEnd(e));
+		new NoteTrackpad(this, signal);
 		if (Platform.isIosApp) {
 			new NoteFingers(this, signal);
 			// Typing needs the page as it usually is. The cursor comes first, though: it
@@ -237,11 +241,16 @@ export class NotePage implements NoteInputHost, NoteFingersHost, BarHost {
 
 	private openZoom(): PageZoom {
 		if (!this.zoom || this.zoom.over) {
-			this.zoom = new PageZoom(this.text!, this.win, () => {
+			this.zoom = new PageZoom(this.text!, this.win, () => this.inkRoom(), () => {
 				if (this.picked) this.showSelection();
 			});
 		}
 		return this.zoom;
+	}
+
+	/** How far the page has to move to see all the ink in its margins. */
+	private inkRoom(): Sides {
+		return roomFor(this.layer!.reach(this.marks), this.el.clientWidth);
 	}
 
 	private closeZoom(anchor?: number | null) {
@@ -364,6 +373,19 @@ export class NotePage implements NoteInputHost, NoteFingersHost, BarHost {
 		this.zoom?.end();
 	}
 
+	slide(by: number, starting: boolean) {
+		if (starting && this.text) {
+			const { left, right } = this.inkRoom();
+			if (!left && !right && !this.away && !this.drawing) return;
+			this.openZoom();
+		}
+		this.zoom?.slide(by, starting);
+	}
+
+	slideEnd() {
+		this.zoom?.slideEnd();
+	}
+
 	get away() {
 		return !!this.zoom?.away;
 	}
@@ -437,6 +459,7 @@ export class NotePage implements NoteInputHost, NoteFingersHost, BarHost {
 			e.preventDefault();
 			e.stopPropagation();
 		};
+		if (this.away && CURSOR_KEYS.test(e.key)) this.win.requestAnimationFrame(() => this.settle());
 		if (mod && e.key.toLowerCase() === "z" && (this.inkFresh || this.drawing)) {
 			if (e.shiftKey ? ink?.redo() : ink?.undo()) {
 				this.select(null);

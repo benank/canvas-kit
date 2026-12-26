@@ -1,8 +1,10 @@
 import { Point2 } from "../canvas";
 import { NoteText } from "./textmap";
 
-/** Blank paper on either side of the note, in page pixels. */
+/** Blank paper on either side of the note, in page pixels. More when ink goes further. */
 const PAPER = 640;
+/** Room between ink and the edge of the view, once that has moved to show it. */
+export const GAP = 24;
 const [MIN, MAX] = [0.5, 3];
 /** The fingers' distance has to change this much before it counts as zooming, in screen pixels. */
 const ZOOM_SLOP = 14;
@@ -13,16 +15,27 @@ const BACK_MS = 200;
 
 export const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
-/** How far the left edge of the view may be from the note's, in page pixels. */
-export function clampLeft(left: number, width: number, scale: number): number {
-	const [min, max] = [-PAPER, width + PAPER - width / scale];
-	return min > max ? (min + max) / 2 : clamp(left, min, max);
+/** Page pixels, to the left and to the right. */
+export interface Sides {
+	left: number;
+	right: number;
 }
 
+/** Between which the left edge of the view can be, in page pixels from the note's. */
+export function limits(room: Sides, width: number, scale: number): [number, number] {
+	const [min, max] = [-room.left, width + room.right - width / scale];
+	return min > max ? [(min + max) / 2, (min + max) / 2] : [min, max];
+}
+
+/** How far a view this wide has to move to show ink that goes from `left` to `right`. */
+export const roomFor = ({ left, right }: Sides, width: number): Sides => ({
+	left: left < 0 ? GAP - left : 0, right: right > width ? right + GAP - width : 0,
+});
+
 /**
- * Two fingers on a note: zoom, and move the page sideways to see its margins. The
- * text keeps its width, so nothing wraps differently. Only the scroller around it
- * gets wider, and is scaled and moved as a whole.
+ * Zoom a note, and move it sideways to see its margins. The text keeps its width,
+ * so nothing wraps differently. Only the scroller around it gets wider, and is
+ * scaled and moved as a whole.
  */
 export class PageZoom {
 	/** Stay once the note is back to normal, ready for the next pinch. */
@@ -34,13 +47,18 @@ export class PageZoom {
 	private left = 0;
 	private grip: { at: Point2; spread: number; scale: number; zooming: boolean } | null = null;
 	private next: { mid: Point2; spread: number } | null = null;
+	/** How far a trackpad can move the page, and how far it still has to in this frame. */
+	private track: { min: number; max: number; by: number } | null = null;
+	/** What it takes to see all the ink. Never gets less until the note is back to
+	 *  normal, or the page would jump when ink is deleted. */
+	private ink: Sides = { left: 0, right: 0 };
 	private frame = 0;
 	private padding: { left: number; right: number; top: number };
 	private observer: ResizeObserver;
 	private leaving = false;
 	private pane: HTMLElement;
 
-	constructor(private text: NoteText, private win: Window, private changed: () => void) {
+	constructor(private text: NoteText, private win: Window, private inkRoom: () => Sides, private changed: () => void) {
 		this.pane = text.scroller.parentElement!;
 		const css = getComputedStyle(text.scroller);
 		const px = (v: string) => parseFloat(v) || 0;
@@ -56,30 +74,41 @@ export class PageZoom {
 	}
 
 	/**
-	 * Glide back to how the note is normally shown. Done step by step rather than as
-	 * a CSS animation, or ink laid out meanwhile would be off. The text at `anchor`,
-	 * in screen pixels from the top, stays where it is. While the note is scrolling
-	 * that has to be null: setting the position would cut the scrolling short.
+	 * Glide back to how the note is normally shown. The text at `anchor`, in screen
+	 * pixels from the top, stays where it is. While the note is scrolling that has to
+	 * be null: setting the position would cut the scrolling short.
 	 */
 	leave(anchor: number | null = this.pane.clientHeight / 2) {
 		if (this.over || this.leaving) return;
+		const held = anchor === null || this.scale === 1 ? null : { at: anchor, y: this.top + anchor / this.scale };
+		this.glide(1, 0, held && ((scale) => held.y - held.at / scale), true);
+	}
+
+	/** Done step by step rather than as a CSS animation, or ink laid out meanwhile
+	 *  would be off. `rest` goes from 1 to 0. */
+	private glide(toScale: number, toLeft: number, topAt: ((scale: number, rest: number) => number) | null, leaving = false) {
 		this.rest();
-		this.leaving = true;
+		this.leaving = leaving;
 		const { scale, left, win } = this;
 		const calm = win.matchMedia("(prefers-reduced-motion: reduce)").matches;
-		const held = anchor === null || scale === 1 ? null : { at: anchor, y: this.top + anchor / scale };
 		const began = performance.now();
 		const step = () => {
-			const t = calm || !this.away ? 1 : clamp((performance.now() - began) / BACK_MS, 0, 1);
+			const t = calm || (leaving && !this.away) ? 1 : clamp((performance.now() - began) / BACK_MS, 0, 1);
 			const rest = (1 - t) ** 3;
-			this.scale = scale ** rest;
-			this.left = left * rest;
+			this.scale = toScale * (scale / toScale) ** rest;
+			this.left = toLeft + (left - toLeft) * rest;
 			this.show();
-			if (held) this.top = held.y - held.at / this.scale;
+			if (topAt) this.top = topAt(this.scale, rest);
 			if (t < 1) this.frame = win.requestAnimationFrame(step);
-			else this.arrive();
+			else this.settled();
 		};
 		step();
+	}
+
+	/** Nothing is moving the page any more. */
+	private settled() {
+		if (this.away) this.rest();
+		else this.arrive();
 	}
 
 	/** Back to normal. */
@@ -92,7 +121,7 @@ export class PageZoom {
 	private rest() {
 		this.win.cancelAnimationFrame(this.frame);
 		this.frame = 0;
-		this.grip = this.next = null;
+		this.grip = this.next = this.track = null;
 		this.leaving = false;
 	}
 
@@ -116,6 +145,7 @@ export class PageZoom {
 
 	start(mid: Point2, spread: number) {
 		this.rest();
+		this.measure();
 		this.grip = { at: this.pageAt(mid), spread, scale: this.scale, zooming: false };
 	}
 
@@ -130,7 +160,7 @@ export class PageZoom {
 		this.grip = null;
 		if (Math.abs(this.scale - 1) < SNAP_ZOOM && Math.abs(this.left) < SNAP_PAN) [this.scale, this.left] = [1, 0];
 		this.show();
-		if (!this.away) this.arrive();
+		this.settled();
 	}
 
 	/** Keep what was between the fingers between them. */
@@ -152,6 +182,52 @@ export class PageZoom {
 		this.top = grip.at.y - (mid.y - box.top) / this.scale;
 	}
 
+	// ---------- a trackpad ----------
+
+	/** Move sideways, as far as there's ink to see. */
+	slide(by: number, starting: boolean) {
+		if (starting) {
+			this.rest();
+			this.measure();
+			// While drawing, or zoomed in by fingers, it can go as far as fingers can.
+			const free = this.keep || this.scale !== 1;
+			const [min, max] = limits(free ? this.room : this.ink, this.pane.clientWidth, this.scale);
+			this.track = { min: Math.min(min, this.left), max: Math.max(max, this.left), by: 0 };
+		}
+		if (!this.track) return; // something else has moved the page since
+		this.track.by += by;
+		this.frame ||= this.win.requestAnimationFrame(() => this.roll());
+	}
+
+	slideEnd() {
+		if (!this.track) return;
+		if (this.track.by) this.roll();
+		this.settled();
+	}
+
+	private roll() {
+		this.win.cancelAnimationFrame(this.frame);
+		this.frame = 0;
+		const { track } = this;
+		if (!track) return;
+		// On the way back from one side, stop where the note usually is.
+		if (this.scale === 1 && this.left < 0) track.max = 0;
+		if (this.scale === 1 && this.left > 0) track.min = 0;
+		this.left = clamp(this.left + track.by / this.scale, track.min, track.max);
+		track.by = 0;
+		this.show();
+	}
+
+	private measure() {
+		const { left, right } = this.inkRoom();
+		this.ink = { left: Math.max(this.ink.left, left), right: Math.max(this.ink.right, right) };
+	}
+
+	/** How far fingers can move the page. */
+	private get room(): Sides {
+		return { left: Math.max(PAPER, this.ink.left), right: Math.max(PAPER, this.ink.right) };
+	}
+
 	/** Page position of the top of the view. */
 	private get top() {
 		return this.text.scroller.scrollTop - this.text.view.top;
@@ -169,22 +245,23 @@ export class PageZoom {
 		const { text, pane, padding } = this;
 		const { clientWidth: width, clientHeight: height } = pane;
 		if (!width || !height) return; // the other view is showing
-		this.left = clampLeft(this.left, width, this.scale);
-		const { scale } = this;
+		const { scale, room } = this;
+		this.left = clamp(this.left, ...limits(room, width, scale));
+		const paper = Math.ceil(Math.max(room.left, room.right) / PAPER) * PAPER;
 		// The phone's buttons float over the top of the note, so the room for them
 		// mustn't get smaller with the page.
 		const top = padding.top * Math.max(0, 1 / scale - 1);
-		text.view = { scale, left: PAPER, top };
+		text.view = { scale, left: paper, top };
 		const { scroller } = text;
 		scroller.addClass("ck-note-zoomed");
-		scroller.style.setProperty("--ck-paper", `${PAPER}px`);
+		scroller.style.setProperty("--ck-paper", `${paper}px`);
 		scroller.style.setProperty("--ck-paper-top", `${top}px`);
 		scroller.style.setProperty("--ck-unzoom", String(1 / scale));
 		scroller.setCssStyles({
-			width: `${width + PAPER * 2}px`, height: `${height / scale}px`,
-			paddingLeft: `${padding.left + PAPER}px`, paddingRight: `${padding.right + PAPER}px`,
+			width: `${width + paper * 2}px`, height: `${height / scale}px`,
+			paddingLeft: `${padding.left + paper}px`, paddingRight: `${padding.right + paper}px`,
 			paddingTop: top ? `${padding.top + top}px` : "",
-			transform: `translateX(${(-PAPER - this.left) * scale}px) scale(${scale})`,
+			transform: `translateX(${(-paper - this.left) * scale}px) scale(${scale})`,
 		});
 		text.refresh();
 		text.resized();

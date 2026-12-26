@@ -55,6 +55,8 @@ Ink holds on to what it's about, and moves along when you edit the note, turn th
 
 On iPhone and iPad, two fingers zoom any note and move it sideways to show its margins, however narrow the screen is. The text doesn't wrap differently. Scroll with one finger, or start typing, and the note goes back to normal.
 
+On a trackpad, scroll sideways to see ink in the margins of a note. The page moves as far as there's ink, stops at its usual place on the way back, and returns there by itself when you type.
+
 While drawing, one finger scrolls without leaving the margin you're writing in, and **Done** brings back the usual view. Tap with two fingers to undo, three to redo. The keyboard and Scribble stay out of the way until you're done.
 
 On **any device**, tap or click ink to select it, then recolor or delete it. On a touch screen, a second tap reaches the text underneath. The command **Delete all ink in this note** clears a note.

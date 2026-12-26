@@ -2,6 +2,7 @@ import { boundsOf, distanceToStroke, HIGHLIGHT_ALPHA, Stroke, strokePath, transf
 import { Box, onPage, placeInk, Placed } from "./fit";
 import { InkMark, isGone, Mark, TextMark } from "./marks";
 import { NoteText } from "./textmap";
+import { Sides } from "./zoom";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const ROW_PAD = 2; // px a text highlight reaches above and below the letters
@@ -177,6 +178,29 @@ export class InkLayer {
 			};
 		}
 		return boxOfStrokes(this.strokesOf(id));
+	}
+
+	/**
+	 * How far ink goes to the left and to the right. What's in the margin counts
+	 * wherever in the note it is, or the page would end somewhere else at every
+	 * paragraph.
+	 */
+	reach(marks: Mark[]): Sides {
+		const { text } = this;
+		text.refresh();
+		const [column, em] = [text.column(), text.em()];
+		const out = { left: 0, right: 0 };
+		for (const m of marks) {
+			if (m.kind !== "ink") continue;
+			const s = this.shown.get(m.id);
+			const placed = s && "placed" in s ? s.placed
+				: m.fit === "margin" ? placeInk(m, { box: { ...column, top: 0, bottom: 0 }, rows: [], em }) : null;
+			const b = placed && boundsOf(placed.strokes);
+			if (!b) continue;
+			out.left = Math.min(out.left, placed.x + b.minX * placed.scale);
+			out.right = Math.max(out.right, placed.x + b.maxX * placed.scale);
+		}
+		return out;
 	}
 
 	/** The topmost mark at a point, if any. */
