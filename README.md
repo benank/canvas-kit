@@ -59,7 +59,7 @@ On a trackpad, scroll sideways to see ink in the margins of a note. The page mov
 
 While drawing, one finger scrolls without leaving the margin you're writing in, and **Done** brings back the usual view. Tap with two fingers to undo, three to redo. The keyboard and Scribble stay out of the way until you're done.
 
-On **any device**, tap or click ink to select it, then recolor or delete it. On a touch screen, a second tap reaches the text underneath. The command **Delete all ink in this note** clears a note.
+On **any device**, tap or click ink to select it, then recolor or delete it. If part of it is out of view, the page moves to show all of it, or as much as fits. On a touch screen, a second tap reaches the text underneath. The command **Delete all ink in this note** clears a note.
 
 ### Where it's kept
 

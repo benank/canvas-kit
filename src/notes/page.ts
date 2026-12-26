@@ -12,7 +12,7 @@ import { InkLayer } from "./layer";
 import { NoteInput, NoteInputHost, NOTE_UI } from "./input";
 import { InkStore, NoteInk } from "./store";
 import { NoteTrackpad, NoteTrackpadHost } from "./trackpad";
-import { PageZoom, roomFor, Sides } from "./zoom";
+import { GAP, PageZoom, roomFor, shiftToShow, Sides } from "./zoom";
 import { EditorText, NoteText, PreviewRenderer, ReadingText } from "./textmap";
 import {
 	allHighlights, boxOfPicked, movePicked, NoteContext, NoteEraser, NoteLasso, NotePen, Picked, pickedStrokes, recolorPicked,
@@ -61,6 +61,8 @@ export class NotePage implements NoteInputHost, NoteFingersHost, NoteTrackpadHos
 	private button: HTMLElement | null = null;
 	drawing: { bar: Bar; input: NoteInput; live: LiveLayer; tools: Partial<Record<ToolId, Tool>> } | null = null;
 	private zoom: PageZoom | null = null;
+	/** The page was moved to show what got selected, rather than by hand. */
+	private lent = false;
 	private selection: { box: HTMLElement; menu: HTMLElement } | null = null;
 	/** The last thing done here was to ink, so undo is about that. */
 	private inkFresh = false;
@@ -223,7 +225,7 @@ export class NotePage implements NoteInputHost, NoteFingersHost, NoteTrackpadHos
 			ink, text, layer, picked, live: drawing?.live as LiveLayer, settings: this.host.settings,
 			win: this.win,
 			hideOptions: () => this.drawing?.bar.closeOptions(),
-			select: (p) => this.select(p),
+			select: (p, reveal) => this.select(p, reveal),
 		};
 	}
 
@@ -288,7 +290,7 @@ export class NotePage implements NoteInputHost, NoteFingersHost, NoteTrackpadHos
 			get layer() { return page.layer!; },
 			get picked() { return page.picked; },
 			hideOptions: () => page.drawing?.bar.closeOptions(),
-			select: (p: Picked | null) => page.select(p),
+			select: (p: Picked | null, reveal?: boolean) => page.select(p, reveal),
 		} satisfies NoteContext;
 		this.drawing = {
 			live, input: new NoteInput(this), bar: new Bar<BarHost>(this),
@@ -365,8 +367,12 @@ export class NotePage implements NoteInputHost, NoteFingersHost, NoteTrackpadHos
 
 	pinch(mid: Point2, spread: number, starting: boolean) {
 		if (!this.text) return;
-		if (starting) this.openZoom().start(mid, spread);
-		else this.zoom?.move(mid, spread);
+		if (starting) {
+			this.lent = false;
+			this.openZoom().start(mid, spread);
+		} else {
+			this.zoom?.move(mid, spread);
+		}
 	}
 
 	pinchEnd() {
@@ -377,6 +383,7 @@ export class NotePage implements NoteInputHost, NoteFingersHost, NoteTrackpadHos
 		if (starting && this.text) {
 			const { left, right } = this.inkRoom();
 			if (!left && !right && !this.away && !this.drawing) return;
+			this.lent = false;
 			this.openZoom();
 		}
 		this.zoom?.slide(by, starting);
@@ -384,6 +391,11 @@ export class NotePage implements NoteInputHost, NoteFingersHost, NoteTrackpadHos
 
 	slideEnd() {
 		this.zoom?.slideEnd();
+	}
+
+	scrolled() {
+		this.zoom?.halt();
+		if (this.lent && !this.picked && !this.drawing) this.dragged();
 	}
 
 	get away() {
@@ -428,7 +440,7 @@ export class NotePage implements NoteInputHost, NoteFingersHost, NoteTrackpadHos
 		const { x, y } = this.text.toPage(at);
 		const mark = this.layer.markAt(x, y, reach / this.text.view.scale);
 		if (!mark || this.picked?.has(mark.id)) return false;
-		this.select(new Map([[mark.id, "all"]]));
+		this.select(new Map([[mark.id, "all"]]), true);
 		return true;
 	}
 
@@ -488,12 +500,49 @@ export class NotePage implements NoteInputHost, NoteFingersHost, NoteTrackpadHos
 		if (!mod) this.select(null);
 	}
 
-	select(picked: Picked | null) {
+	select(picked: Picked | null, reveal = false) {
 		this.selection?.box.remove();
 		this.selection?.menu.remove();
 		this.selection = null;
 		this.picked = picked;
 		if (picked) this.showSelection();
+		if (reveal) this.reveal();
+	}
+
+	/** Bring the selected ink into view, if part of it isn't. */
+	private reveal() {
+		const { text, selection, picked } = this;
+		const ctx = this.context;
+		// Highlighted text is left alone: a click there is also for the cursor.
+		if (!ctx || !text || !selection || !picked || !pickedStrokes(ctx, picked).size) return;
+		const box = boxOfPicked(ctx, picked)!;
+		const clear = this.clearArea();
+		const from = text.toPage({ clientX: clear.left, clientY: clear.top });
+		const to = text.toPage({ clientX: clear.right, clientY: clear.bottom });
+		const { scale } = text.view;
+		const x = shiftToShow(from.x, to.x, box.left, box.right, GAP / scale);
+		const y = shiftToShow(from.y, to.y, box.top, box.bottom, (selection.menu.offsetHeight + GAP) / scale);
+		if (!x && !y) return;
+		this.lent ||= !this.away;
+		this.openZoom().moveBy(x, y);
+	}
+
+	/** The part of the pane that has no buttons or bars over it, on screen. */
+	private clearArea() {
+		const { left, right, top, bottom } = this.el.getBoundingClientRect();
+		const clear = { left, right, top, bottom };
+		const doc = this.el.ownerDocument;
+		const bars = [
+			this.view.containerEl.querySelector(".view-header"), this.el.querySelector(".ck-bar"),
+			doc.querySelector(".mobile-navbar"), doc.querySelector(".mobile-toolbar"), doc.querySelector(".status-bar"),
+		];
+		for (const bar of bars) {
+			const r = bar?.getBoundingClientRect();
+			if (!r?.height) continue;
+			if (r.top + r.bottom < top + bottom) clear.top = Math.max(clear.top, r.bottom);
+			else clear.bottom = Math.min(clear.bottom, r.top);
+		}
+		return clear;
 	}
 
 	private showSelection() {

@@ -297,3 +297,15 @@ test("the page moves sideways just far enough to see the ink", () => {
 	assert.deepEqual(zoom.limits({ left: 100, right: 100 }, 400, 1), [-100, 100]);
 	assert.deepEqual(zoom.limits({ left: 100, right: 100 }, 400, 0.5), [-200, -200]);
 });
+
+test("the view moves as little as it can to show what's selected", () => {
+	const { shiftToShow } = zoom;
+	assert.equal(shiftToShow(0, 500, 5, 495, 24), 0); // in view, if only just
+	assert.equal(shiftToShow(0, 500, -40, 100, 24), -64);
+	assert.equal(shiftToShow(0, 500, 450, 520, 24), 44);
+	assert.equal(shiftToShow(1000, 1500, 100, 200, 24), -924);
+	assert.equal(shiftToShow(0, 500, 20, 510, 24), 15); // room only as far as it fits
+	// too big: fill the view with it
+	assert.equal(shiftToShow(0, 500, 300, 1500, 24), 300);
+	assert.equal(shiftToShow(400, 900, 300, 1500, 24), 0);
+});

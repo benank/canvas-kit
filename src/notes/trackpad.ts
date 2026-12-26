@@ -7,6 +7,8 @@ export interface NoteTrackpadHost {
 	/** Move the page sideways. */
 	slide(by: number, starting: boolean): void;
 	slideEnd(): void;
+	/** The note is scrolling up or down. */
+	scrolled(): void;
 }
 
 /** Sideways movement below this may just be a finger drifting, in pixels. */
@@ -51,6 +53,8 @@ export class NoteTrackpad {
 		} else if (x >= SLOP && x > y) {
 			now.by = scrollsSideways(target, host.el, now.x) ? "theirs" : "page";
 			if (now.by === "page") host.slide(now.x, true);
+		} else if (y >= SLOP) {
+			host.scrolled();
 		}
 	}
 

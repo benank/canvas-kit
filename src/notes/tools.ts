@@ -23,7 +23,8 @@ export interface NoteContext {
 	settings: CanvasKitSettings;
 	hideOptions(): void;
 	/** Show these as selected, with a menu. */
-	select(picked: Picked | null): void;
+	/** With `reveal`, bring it into view if part of it isn't. */
+	select(picked: Picked | null, reveal?: boolean): void;
 	readonly picked: Picked | null;
 }
 
@@ -529,7 +530,7 @@ export class NoteLasso implements Tool {
 			});
 			if (hits.length) picked.set(id, hits.length === all.length ? "all" : new Set(hits));
 		}
-		this.ctx.select(picked.size ? picked : null);
+		this.ctx.select(picked.size ? picked : null, true);
 	}
 }
 

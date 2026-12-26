@@ -33,6 +33,19 @@ export const roomFor = ({ left, right }: Sides, width: number): Sides => ({
 });
 
 /**
+ * How far to move a view of `from` to `to`, so that it shows everything between
+ * `min` and `max`, and some room around that. Not at all when it does already.
+ * If it doesn't fit, as much as possible is shown.
+ */
+export function shiftToShow(from: number, to: number, min: number, max: number, gap: number): number {
+	const shift = (room: number) => {
+		const [a, b] = [min - room - from, max + room - to];
+		return clamp(0, Math.min(a, b), Math.max(a, b));
+	};
+	return shift(0) && shift(clamp((to - from - (max - min)) / 2, 0, gap));
+}
+
+/**
  * Zoom a note, and move it sideways to see its margins. The text keeps its width,
  * so nothing wraps differently. Only the scroller around it gets wider, and is
  * scaled and moved as a whole.
@@ -82,6 +95,18 @@ export class PageZoom {
 		if (this.over || this.leaving) return;
 		const held = anchor === null || this.scale === 1 ? null : { at: anchor, y: this.top + anchor / this.scale };
 		this.glide(1, 0, held && ((scale) => held.y - held.at / scale), true);
+	}
+
+	/** Glide to another part of the page, in page pixels from here. */
+	moveBy(x: number, y: number) {
+		const to = this.top + y;
+		this.measure();
+		this.glide(this.scale, this.left + x, y ? (_, rest) => to - y * rest : null);
+	}
+
+	/** Stop on the way to another part of the page. */
+	halt() {
+		if (!this.leaving && this.frame && !this.grip && !this.track) this.settled();
 	}
 
 	/** Done step by step rather than as a CSS animation, or ink laid out meanwhile
