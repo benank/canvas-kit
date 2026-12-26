@@ -10,8 +10,8 @@ import { Box } from "./fit";
  */
 export interface NoteText {
 	readonly scroller: HTMLElement;
-	/** Screen pixels per page pixel, and how much blank paper there is on the left. */
-	view: { scale: number; inset: number };
+	/** Screen pixels per page pixel, and how much blank paper was added on the left and on top. */
+	view: { scale: number; left: number; top: number };
 	/** The scroller has another size. */
 	resized(): void;
 	/** The note's source, exactly as offsets count it. */
@@ -149,7 +149,7 @@ class PairedRun extends Run {
 abstract class DomText implements NoteText {
 	private seen: Block[] | null = null;
 	private origin: { x: number; y: number } | null = null;
-	view = { scale: 1, inset: 0 };
+	view = { scale: 1, left: 0, top: 0 };
 
 	constructor(readonly scroller: HTMLElement) {}
 
@@ -174,11 +174,11 @@ abstract class DomText implements NoteText {
 	/** Where the page's top left corner is on screen. */
 	protected page() {
 		if (this.origin) return this.origin;
-		const { scroller, view: { scale, inset } } = this;
+		const { scroller, view: { scale, left, top } } = this;
 		const r = scroller.getBoundingClientRect();
 		return (this.origin = {
-			x: r.left + (scroller.clientLeft - scroller.scrollLeft + inset) * scale,
-			y: r.top + (scroller.clientTop - scroller.scrollTop) * scale,
+			x: r.left + (scroller.clientLeft - scroller.scrollLeft + left) * scale,
+			y: r.top + (scroller.clientTop - scroller.scrollTop + top) * scale,
 		});
 	}
 

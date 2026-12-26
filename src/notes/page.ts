@@ -1,5 +1,5 @@
 import { EditorView, ViewUpdate } from "@codemirror/view";
-import { App, MarkdownView, Notice } from "obsidian";
+import { App, MarkdownView, Notice, Platform } from "obsidian";
 import { Bar, BarHost, ButtonDef, BUTTONS, HISTORY, swatches, ToolId } from "../bar";
 import { Point2 } from "../canvas";
 import { menuButton } from "../editor";
@@ -7,6 +7,7 @@ import { Tool } from "../input";
 import { LiveLayer } from "../live";
 import { isIPad } from "../platform";
 import { CanvasKitSettings, HIGHLIGHT_COLORS, INK_COLORS, NOTE_SIZES } from "../settings";
+import { NoteFingers, NoteFingersHost } from "./fingers";
 import { InkLayer } from "./layer";
 import { NoteInput, NoteInputHost, NOTE_UI } from "./input";
 import { InkStore, NoteInk } from "./store";
@@ -34,11 +35,12 @@ const NOTE_BUTTONS: ButtonDef[] = [
 const CLICKABLE = "a, button, input, select, .cm-link, .cm-url, .cm-hmd-internal-link, .clickable-icon, .collapse-indicator";
 const TAP_MS = 400;
 const SLOP = 8;
+const FOCUS_MS = 300;
 
 type EditorWithCm = { cm?: EditorView };
 
 /** One pane showing a note, and the ink on it. */
-export class NotePage implements NoteInputHost, BarHost {
+export class NotePage implements NoteInputHost, NoteFingersHost, BarHost {
 	readonly buttons = NOTE_BUTTONS;
 	readonly sizes = NOTE_SIZES;
 	readonly el: HTMLElement;
@@ -54,7 +56,7 @@ export class NotePage implements NoteInputHost, BarHost {
 	/** Editing and reading are two elements, one of them hidden. */
 	private mode = new ResizeObserver(() => this.refresh());
 	private button: HTMLElement | null = null;
-	private drawing: { bar: Bar; input: NoteInput; live: LiveLayer; tools: Partial<Record<ToolId, Tool>> } | null = null;
+	drawing: { bar: Bar; input: NoteInput; live: LiveLayer; tools: Partial<Record<ToolId, Tool>> } | null = null;
 	private zoom: PageZoom | null = null;
 	private selection: { box: HTMLElement; menu: HTMLElement } | null = null;
 	/** The last thing done here was to ink, so undo is about that. */
@@ -75,6 +77,14 @@ export class NotePage implements NoteInputHost, BarHost {
 			this.press = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, at: e.timeStamp } : null;
 		});
 		on(this.el, "touchend", (e) => this.onTouchEnd(e));
+		if (Platform.isIosApp) {
+			new NoteFingers(this, signal);
+			// Typing needs the page as it usually is. The cursor comes first, though: it
+			// goes to where the finger was.
+			on(this.el, "focusin", (e) => {
+				if ((e.target as Element).matches(":read-write")) this.win.setTimeout(() => this.settle(), FOCUS_MS);
+			});
+		}
 		on(this.el, "click", (e) => this.onClick(e));
 		on(view.containerEl, "keydown", (e) => this.onKey(e));
 		for (const child of Array.from(this.el.children)) this.mode.observe(child);
@@ -116,7 +126,7 @@ export class NotePage implements NoteInputHost, BarHost {
 			this.detachView();
 			if (reading) this.attachReading(renderer!);
 			else this.attachEditor(cm!);
-			if (this.drawing) this.startZoom();
+			if (this.drawing) this.holdZoom();
 		}
 		this.layout();
 	}
@@ -171,6 +181,7 @@ export class NotePage implements NoteInputHost, BarHost {
 		const { ink, text } = this;
 		if (!ink || !text) return;
 		if (u.docChanged) {
+			if (this.away && u.view.hasFocus) this.win.requestAnimationFrame(() => this.settle());
 			this.inkFresh = false;
 			if (!ink.marks.length && !this.drawing) return ink.follow(text.text());
 			u.view.requestMeasure({
@@ -206,7 +217,7 @@ export class NotePage implements NoteInputHost, BarHost {
 		if (!ink || !text || !layer) return null;
 		return {
 			ink, text, layer, picked, live: drawing?.live as LiveLayer, settings: this.host.settings,
-			win: this.el.ownerDocument.defaultView ?? window,
+			win: this.win,
 			hideOptions: () => this.drawing?.bar.closeOptions(),
 			select: (p) => this.select(p),
 		};
@@ -219,11 +230,28 @@ export class NotePage implements NoteInputHost, BarHost {
 		else this.start();
 	}
 
-	private startZoom() {
-		this.zoom?.destroy(); // still gliding back from last time
-		this.zoom = new PageZoom(this.text!, this.el.ownerDocument.defaultView ?? window, () => {
-			if (this.picked) this.showSelection();
-		});
+	/** While drawing, the blank paper beside the note is there all the time. */
+	private holdZoom() {
+		this.openZoom().keep = true;
+	}
+
+	private openZoom(): PageZoom {
+		if (!this.zoom || this.zoom.over) {
+			this.zoom = new PageZoom(this.text!, this.win, () => {
+				if (this.picked) this.showSelection();
+			});
+		}
+		return this.zoom;
+	}
+
+	private closeZoom(anchor?: number | null) {
+		if (!this.zoom) return;
+		this.zoom.keep = false;
+		this.zoom.leave(anchor);
+	}
+
+	private get win(): Window {
+		return this.el.ownerDocument.defaultView ?? window;
 	}
 
 	private start() {
@@ -245,7 +273,7 @@ export class NotePage implements NoteInputHost, BarHost {
 		// Tools outlive a switch between editing and reading, so they ask each time.
 		const page = this;
 		const ctx = {
-			live, settings: this.host.settings, win: this.el.ownerDocument.defaultView ?? window,
+			live, settings: this.host.settings, win: this.win,
 			get ink() { return page.ink!; },
 			get text() { return page.text!; },
 			get layer() { return page.layer!; },
@@ -260,7 +288,7 @@ export class NotePage implements NoteInputHost, BarHost {
 				eraser: new NoteEraser(ctx), lasso: new NoteLasso(ctx),
 			},
 		};
-		this.startZoom();
+		this.holdZoom();
 		this.button?.addClass("is-active");
 		this.setTool(this.toolId);
 	}
@@ -273,7 +301,7 @@ export class NotePage implements NoteInputHost, BarHost {
 		drawing.bar.destroy();
 		drawing.live.destroy();
 		this.drawing = null;
-		this.zoom?.leave();
+		this.closeZoom();
 		this.el.removeClasses(["ck-editor", "ck-note-drawing"]);
 		delete this.el.dataset.ckTool;
 		delete this.el.dataset.ignoreSwipe;
@@ -327,12 +355,31 @@ export class NotePage implements NoteInputHost, BarHost {
 	}
 
 	pinch(mid: Point2, spread: number, starting: boolean) {
-		if (starting) this.zoom?.start(mid, spread);
+		if (!this.text) return;
+		if (starting) this.openZoom().start(mid, spread);
 		else this.zoom?.move(mid, spread);
 	}
 
 	pinchEnd() {
 		this.zoom?.end();
+	}
+
+	get away() {
+		return !!this.zoom?.away;
+	}
+
+	dragged() {
+		if (this.away) this.closeZoom(null);
+	}
+
+	/** Back to normal for typing, with the cursor staying where it is on screen. */
+	private settle() {
+		if (this.drawing || !this.away || !this.text) return;
+		const cm = (this.view.editor as unknown as EditorWithCm).cm;
+		const cursor = cm?.hasFocus ? cm.coordsAtPos(cm.state.selection.main.head) : null;
+		const pane = this.el.getBoundingClientRect();
+		const seen = cursor && cursor.top > pane.top && cursor.bottom < pane.bottom;
+		this.closeZoom(seen ? cursor.top - pane.top : undefined);
 	}
 
 	undo() {

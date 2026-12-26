@@ -1054,7 +1054,13 @@ body :is(.ck-pop, .ck-lasso-menu) .ck-swatch-wheel.ck-swatch-wheel {
 	transform-origin: 0 0;
 }
 
+/* Not even the browser may scroll that paper into view, as it would for the cursor. */
+.view-content:has(.ck-note-zoomed) {
+	overflow: clip;
+}
+
 .ck-note-zoomed > .ck-note-ink {
+	top: var(--ck-paper-top);
 	left: var(--ck-paper);
 	width: calc(100% - 2 * var(--ck-paper));
 	overflow: visible;
