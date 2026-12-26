@@ -15,15 +15,15 @@ export interface NoteTrackpadHost {
 const SLOP = 8;
 /** Without movement for this long, the fingers have let go. Nothing else tells. */
 const PAUSE_MS = 150;
-/** How much of the earlier movement still counts at each step. */
-const MEMORY = 0.8;
+/** Which way it's going is judged by about the last this many pixels. */
+const MEMORY = 40;
 
 /**
  * Two fingers on a trackpad. Up and down is left to the browser; sideways, where
  * the note itself has nothing to scroll, moves the page.
  */
 export class NoteTrackpad {
-	/** This movement so far, mostly the latest of it, and who it's for. */
+	/** The latest movement, and who it's for. */
 	private now: { x: number; y: number; by: "page" | "theirs" | null } | null = null;
 	private timer = 0;
 
@@ -43,8 +43,10 @@ export class NoteTrackpad {
 		win.clearTimeout(this.timer);
 		this.timer = win.setTimeout(() => this.end(), PAUSE_MS);
 		const now = (this.now ??= { x: 0, y: 0, by: null });
-		now.x = now.x * MEMORY + e.deltaX;
-		now.y = now.y * MEMORY + e.deltaY;
+		// By distance rather than by event, or a slow movement would never add up.
+		const fade = Math.exp(-Math.hypot(e.deltaX, e.deltaY) / MEMORY);
+		now.x = now.x * fade + e.deltaX;
+		now.y = now.y * fade + e.deltaY;
 		if (now.by === "theirs") return;
 		const [x, y] = [Math.abs(now.x), Math.abs(now.y)];
 		if (now.by === "page") {
